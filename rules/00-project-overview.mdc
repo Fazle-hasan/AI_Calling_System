@@ -1,0 +1,53 @@
+---
+description: Core project context for AI Calling Agent (always applied)
+alwaysApply: true
+---
+
+# AI Calling Agent — Always-On Context
+
+This is an AI voice agent for **BPO hiring calls in India** (English, ~3 min/call, 50/day, ₹15k/mo budget).
+
+## Read first
+- `AGENTS.md` (project root) — universal AI onboarding
+- `knowledge_base/README.md` — navigation index
+- `knowledge_base/05-current-state.md` — what's wired vs stubbed
+
+## Stack at a glance
+- **Telephony:** Plivo (India)
+- **STT:** Deepgram Nova-3 (primary), Gemini Live (fallback)
+- **LLM:** Gemini 2.5 Flash Lite — both live conversation AND post-call qualifier
+- **TTS:** Smallest.ai Lightning V2 (primary), Deepgram Aura-2 (fallback)
+- **Orchestration:** Pipecat (lazy-imported, separate venv `requirements-voice.txt`)
+- **Backend:** FastAPI + Loguru + pydantic-settings + supabase-py
+- **Frontend:** Next.js 14 (App Router) + Tailwind + TanStack Query
+- **DB:** Supabase Postgres (migrations in `supabase/migrations/`)
+
+## Two-venv rule
+`pipecat-ai` requires `protobuf>=6` while `google-genai` requires `<6`. They CANNOT coexist.
+
+- `backend/requirements.txt` — REST API. No pipecat.
+- `backend/requirements-voice.txt` — Pipecat + voice deps.
+
+Never add `pipecat-ai` to `requirements.txt`. Always lazy-import it inside functions.
+
+## Cost-sensitive — don't break it
+Verified ₹2.19/min all-in (₹9,876/mo). Any provider swap, model change, or new dependency that adds cost MUST be flagged and update both `knowledge_base/04-costs.md` and `knowledge_base/build_cost_excel.py`.
+
+## Forbidden swaps without user approval
+- Gemini → OpenAI/Claude (5-30× more expensive)
+- Plivo → Twilio (~33% more expensive in India)
+- DIY → managed platform (Vapi/Retell/Bland) — adds platform fee, defeats budget
+- Add LangChain/LangGraph (overkill, extra moving part)
+
+## Settings access pattern
+```python
+from .config import get_settings
+s = get_settings()
+key = s.deepgram_api_key  # never os.environ["DEEPGRAM_API_KEY"]
+```
+
+## Logging pattern
+```python
+from loguru import logger
+logger.info("Something happened", call_id=cid)  # never print()
+```

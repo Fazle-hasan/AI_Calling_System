@@ -1,0 +1,64 @@
+---
+description: Backend Python conventions (FastAPI + Pipecat + Supabase)
+globs: backend/**/*.py
+alwaysApply: false
+---
+
+# Backend Python Rules
+
+## Imports
+- Settings: `from .config import get_settings; s = get_settings()` — never `os.environ`.
+- Logging: `from loguru import logger` — never `print` or `logging.getLogger`.
+- DB: `from . import db` then call `db.fn(...)`. The supabase client is lazy and raises 503 if unconfigured.
+- Pipecat: ONLY import inside the function that uses it (lazy). Wrap in try/except → log + return.
+
+## Adding a new API endpoint
+1. Create `backend/src/api/<resource>.py` with an `APIRouter`.
+2. Use `pydantic.BaseModel` for request/response bodies (auto-validation + OpenAPI).
+3. Register router in `backend/src/main.py`: `app.include_router(<resource>.router)`.
+4. If frontend will use it, add a client function in `frontend/lib/api.ts` with TypeScript types.
+
+```python
+# backend/src/api/example.py
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from loguru import logger
+from ..config import get_settings
+from .. import db
+
+router = APIRouter(prefix="/example", tags=["example"])
+
+class ExampleIn(BaseModel):
+    name: str
+
+class ExampleOut(BaseModel):
+    id: str
+    name: str
+
+@router.post("", response_model=ExampleOut)
+def create_example(payload: ExampleIn) -> ExampleOut:
+    s = get_settings()
+    logger.info("creating example", name=payload.name)
+    # ...
+    return ExampleOut(id="...", name=payload.name)
+```
+
+## Type hints
+Required on all public functions / methods. Use `from __future__ import annotations` if you need forward refs.
+
+## Error handling
+- HTTP errors: `raise HTTPException(status_code=..., detail=...)`.
+- Background work: catch broadly, `logger.exception(...)`, never let exceptions kill the worker.
+- Supabase missing: let the 503 from `db.supabase()` propagate.
+
+## Comments
+Explain WHY, not WHAT. Skip obvious narration like `# fetch user`.
+
+## Async vs sync
+- Endpoints can be `def` (sync) — FastAPI runs them in a threadpool. Only use `async def` if you await something.
+- Supabase client (`supabase-py`) is sync. Wrap in `await asyncio.to_thread(...)` from async paths.
+
+## Don't
+- Don't add `pipecat-ai` to `requirements.txt` (breaks resolver — see `knowledge_base/07-decisions.md` Decision 3).
+- Don't reach into `frontend/` from backend code.
+- Don't hardcode model names — read from `get_settings().gemini_model` etc.

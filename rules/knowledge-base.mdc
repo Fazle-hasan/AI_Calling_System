@@ -1,0 +1,38 @@
+---
+description: Keep the knowledge_base/ folder in sync with code changes
+alwaysApply: true
+---
+
+# Knowledge Base Maintenance
+
+`knowledge_base/` is the source of truth for project context. It must stay in sync with the code so AI sessions can resume from anywhere.
+
+## When to update
+
+| Code change | Knowledge base file(s) to update |
+|---|---|
+| New dependency / version bump | `knowledge_base/03-tech-stack.md` |
+| New API endpoint | `knowledge_base/05-current-state.md` (under "What's wired and works") |
+| New env var | `knowledge_base/providers/<vendor>.md` (Credentials section) |
+| Provider price change | `knowledge_base/04-costs.md` + `knowledge_base/build_cost_excel.py` constants |
+| Schema change | `knowledge_base/providers/supabase.md` (Schema section) |
+| Architectural decision | append numbered entry to `knowledge_base/07-decisions.md` |
+| Bug fix that surprised you | `knowledge_base/08-troubleshooting.md` |
+| `architecture.drawio` change | re-export thumbnail / mention in `02-architecture.md` |
+
+## Don't
+
+- Don't create new top-level numbered files. Stick to the existing 9 (01–09 + README + `providers/`).
+- Don't break internal markdown links — they're checked by our health-check script.
+- Don't duplicate info that lives in code. Reference the file path instead.
+
+## Conversation log
+
+`knowledge_base/09-conversation-history.md` is for milestones and "why we did X" stories that don't fit the decision log. Update it when you finish a meaningful chunk of work that future-you should know about.
+
+## Cost workbook
+
+If you change anything in `build_cost_excel.py`:
+1. Run it: `python3 knowledge_base/build_cost_excel.py`.
+2. Verify `cost_breakdown.xlsx` opens (9 sheets expected).
+3. Update headline numbers in `04-costs.md` if they shifted by >2%.

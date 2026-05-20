@@ -1,0 +1,68 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    image: ai-caller-backend:latest
+    container_name: ai-caller-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      WORKERS: ${WORKERS:-2}
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend_logs:/app/logs
+      - tts_cache:/app/data/tts_cache
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+        reservations:
+          memory: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  frontend:
+    build:
+      context: ./frontend
+    image: ai-caller-frontend:latest
+    container_name: ai-caller-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  backend_logs:
+  tts_cache:

@@ -1,0 +1,65 @@
+---
+description: Frontend Next.js + Tailwind conventions
+globs: frontend/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Frontend Next.js Rules
+
+## Stack
+- Next.js 14 App Router (NOT pages router)
+- React functional components only
+- Tailwind CSS for styling (dark theme by default — see `app/globals.css`)
+- `@tanstack/react-query` for server state
+- `axios` for HTTP (already configured in `lib/api.ts`)
+- `lucide-react` for icons
+- `sonner` for toast notifications
+- `react-dropzone` for file upload
+
+## API calls
+Always go through `lib/api.ts`:
+
+```ts
+// frontend/lib/api.ts
+export const endpoints = {
+  candidates: {
+    list: (params) => api.get('/candidates', { params }).then(r => r.data.items),
+    // add new endpoints here
+  },
+};
+
+// In a component
+import { endpoints } from '@/lib/api';
+import { useQuery } from '@tanstack/react-query';
+
+const { data } = useQuery({
+  queryKey: ['candidates', filters],
+  queryFn: () => endpoints.candidates.list(filters),
+});
+```
+
+Never inline `axios.get('http://...')` in components.
+
+## API base URL
+Already wired: `process.env.NEXT_PUBLIC_API_URL`. Falls back to `http://localhost:8000` in dev.
+Don't introduce a different env var name.
+
+## New page
+1. Create `frontend/app/<route>/page.tsx`.
+2. Use `'use client'` if you need hooks (most of our pages do).
+3. Add a sidebar entry in `frontend/components/Sidebar.tsx` with a `lucide-react` icon.
+
+## Styling
+- Tailwind utility classes. Avoid inline `style={{}}` unless dynamic.
+- Cards use a glass effect — see `.card` in `app/globals.css`.
+- Status badges live in `components/Badge.tsx` — reuse, don't duplicate.
+
+## TypeScript
+- Strict mode is on. No `any` unless escape-hatch with comment explaining why.
+- Define response types alongside endpoint definitions in `lib/api.ts`.
+
+## Don't
+- Don't add a state management library (Zustand, Redux, etc.) — React Query covers it.
+- Don't add CSS-in-JS (styled-components, emotion). Tailwind only.
+- Don't switch to pages router.
+- Don't ship features that depend on Supabase being configured without showing a "not configured" UI fallback (see how dashboard handles `supabase_configured: false`).

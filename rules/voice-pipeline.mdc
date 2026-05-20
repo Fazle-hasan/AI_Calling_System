@@ -1,0 +1,61 @@
+---
+description: Voice pipeline (Pipecat + Plivo + STT/TTS) gotchas
+globs: backend/src/agent/**/*.py
+alwaysApply: false
+---
+
+# Voice Pipeline Rules
+
+## CRITICAL: pipecat is in a separate venv
+
+Do NOT add `pipecat-ai` to `backend/requirements.txt`. It conflicts with `google-genai` on protobuf versions.
+
+- Main venv (REST API): `requirements.txt` — no pipecat.
+- Voice venv (live calls): `requirements-voice.txt` — has pipecat 0.0.108.
+
+Lazy-import pipecat:
+```python
+async def run_call_pipeline(websocket, ...):
+    try:
+        from pipecat.pipeline.pipeline import Pipeline
+        # ...
+    except Exception:
+        logger.exception("pipecat not available")
+        await websocket.close(code=1011)
+        return
+```
+
+## Provider fallback chains (DO NOT REMOVE)
+
+**STT:** Deepgram (preferred) → Gemini Live (fallback) → fail with clear error.
+**TTS:** Smallest.ai (preferred) → Deepgram Aura (fallback) → fail.
+
+These are gated by env-var presence in `pipeline.py`. Keep this graceful — do not turn them into hard requires.
+
+## Audio format
+- Plivo sends/receives μ-law 8 kHz base64.
+- Pipecat works with PCM internally.
+- `PlivoTransport` does the conversion both ways.
+- Don't change sample rates without checking `plivo_transport.py`.
+
+## Cost guard
+`MAX_CALL_DURATION_SECONDS=420` (7 min) is enforced via `_duration_guard` in `pipeline.py`. Keep this. Don't raise above 600 without explicit user approval.
+
+## Hardcoded values to know
+- STT model: `nova-3` (Deepgram, line ~134 of `pipeline.py`)
+- TTS voice (Aura fallback): `aura-2-amalthea-en` (line ~123)
+- Audio in sample rate: 8000 Hz (Plivo)
+- Audio out sample rate: 16000 Hz (Pipecat → resampled by transport)
+
+If you make any of these env-configurable, also:
+1. Add field to `backend/src/config.py::Settings`.
+2. Add line to `.env.example` with explanation.
+3. Read via `s.<field_name>` in `pipeline.py`.
+4. Document in `knowledge_base/providers/<provider>.md`.
+
+## Custom Pipecat services we maintain
+- `tts_smallest.py` — Smallest.ai TTS. Inherits `WordTTSService`. Streams audio chunks.
+- `plivo_transport.py` — Plivo AudioStream WS ↔ Pipecat frames.
+- `gemini_stt.py` — batch + live Gemini STT (used outside pipecat for `/transcribe` endpoint).
+
+When pipecat upgrades, the API may drift. Test by spinning up a real call. Pin pipecat version when stable.

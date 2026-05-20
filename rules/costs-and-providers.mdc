@@ -1,0 +1,47 @@
+---
+description: Cost-sensitive provider choices — read before any provider/model swap
+alwaysApply: true
+---
+
+# Costs & Provider Choices — DON'T BREAK THE BUDGET
+
+Verified per-minute cost: **₹2.19** all-in (₹9,876/mo at 1,500 calls × 3 min). Budget is ₹15k/mo.
+
+Before swapping any provider or model, verify the impact on this number using `knowledge_base/cost_breakdown.xlsx`.
+
+## Per-minute composition (verified April 2026)
+
+| Layer | Provider | ₹/min | Why this one |
+|---|---|---:|---|
+| Telephony | Plivo IN local mobile | 0.74 | 33% cheaper than Twilio in India |
+| STT | Deepgram Nova-3 | 0.65 | Best Indian-English accuracy + lowest latency |
+| TTS | Smallest.ai Lightning V2 | 0.60 | Cheapest reliable Indian voices |
+| LLM | Gemini 2.5 Flash Lite | 0.02 | Same price as deprecated 2.0-flash, native audio support |
+| Fixed | Plivo DID + VPS | 0.19 | Amortized across all minutes |
+
+## Common requested swaps and what to say
+
+| User says | Reality | What to do |
+|---|---|---|
+| "Switch to OpenAI / GPT" | 5-30× more expensive at our token shape. Realtime API is ~30× more expensive. | Push back. Quote the numbers. |
+| "Use Twilio instead" | ~33% more expensive in India. | Push back unless they have business reason. |
+| "Use Vapi/Retell" | Adds platform fee (~₹0.05-0.20/min) on top of providers. Defeats budget. | Push back with cost math. |
+| "Use ElevenLabs" | Premium quality, 2.5× more than Smallest.ai. | OK as opt-in for VIP candidates only. Document in `providers/elevenlabs.md`. |
+| "Use latest Gemini" | `gemini-2.5-flash` is 3× pricier than `flash-lite`. | Push back unless quality justifies. |
+| "Use the old `google-generativeai` SDK" | Deprecated. | Refuse. Use `google-genai`. |
+| "Use `gemini-2.0-flash`" | Sunsetting June 1, 2026. | Use `gemini-2.5-flash-lite` (drop-in replacement). |
+
+## When pricing changes
+
+If a provider changes their rates:
+1. Update `knowledge_base/04-costs.md` (the verified prices section).
+2. Update constants in `knowledge_base/build_cost_excel.py`.
+3. Run `python3 knowledge_base/build_cost_excel.py` to regenerate `cost_breakdown.xlsx`.
+4. Add a row to `knowledge_base/07-decisions.md` if the change affects vendor choice.
+
+## Cost-control mechanisms (do not weaken)
+
+- `MAX_CALL_DURATION_SECONDS=420` hard cap on call length.
+- Plivo `machine_detection="hangup"` to bail on voicemail.
+- `do_not_call` candidates auto-skipped before dialing.
+- Provider fallback chains so we never pay an idle premium provider while a cheaper one fails.
