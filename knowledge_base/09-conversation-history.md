@@ -1,5 +1,7 @@
 # Conversation History — Key Threads
 
+> **Note (June 2026):** entries below pre-date the Plivo→Vapi migration. The "split pipecat into two venvs" thread in particular describes a problem that no longer exists after [Decision 14](./07-decisions.md#decision-14--replace-plivo--pipecat-with-vapi-full-platform-swap).
+
 Reference for understanding *why* certain code looks the way it does. If you (or a future AI) want the full ground truth, the JSONL transcript is at:
 
 ```

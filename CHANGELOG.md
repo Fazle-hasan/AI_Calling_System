@@ -4,6 +4,40 @@ All notable changes to this project are tracked here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-06-02
+
+### Changed (BREAKING)
+- **Full voice-platform swap: Plivo + Pipecat + Deepgram-live + Gemini-live + Smallest-TTS → Vapi.** Live STT, LLM, TTS, VAD, barge-in, and recording are now configured inside a Vapi Assistant in the dashboard; our backend triggers calls via Vapi's REST API and receives events via a single `POST /vapi/webhook`. See `knowledge_base/07-decisions.md` Decision 14 for the rationale.
+- **Schema:** `calls.plivo_call_uuid` → `calls.vapi_call_id`. Migration: `supabase/migrations/002_plivo_to_vapi.sql` (idempotent).
+- **Env vars:** `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_FROM_NUMBER` → `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, `VAPI_PHONE_NUMBER_ID`, `VAPI_WEBHOOK_SECRET`, optional `VAPI_ASSISTANT_OVERRIDES`.
+- **Backend deps:** removed `plivo`, `websockets`, `audioop-lts` from `requirements.txt`. `requirements-voice.txt` and the `.venv-voice` venv are gone — Vapi makes both obsolete.
+- **Webhook security:** Plivo's HMAC-SHA1/SHA256 signature verification replaced with a shared-secret header (`X-Webhook-Secret`) check, configured on the assistant's Server URL headers in the Vapi dashboard.
+- **Decisions 1, 2, 3, and 9 marked SUPERSEDED** in the decisions log.
+- **Cost model:** the verified ₹15K/month figure from `knowledge_base/04-costs.md` no longer holds — Vapi's platform fee changes the unit economics. `cost_breakdown.xlsx` needs to be rebuilt; the markdown has new indicative numbers in USD/INR.
+
+### Added
+- `backend/src/telephony/vapi_client.py` — httpx wrapper around `POST https://api.vapi.ai/call` and `PATCH /call/:id`.
+- `POST /vapi/webhook` endpoint with dispatch on `message.type` for `status-update`, `transcript`, `end-of-call-report`, `assistant-request` (inbound).
+- `verify_vapi_webhook` dependency in `security.py` (constant-time compare on `X-Webhook-Secret`).
+- `supabase/migrations/002_plivo_to_vapi.sql` — renames the provider-call-id column.
+- `start_services.sh`, `stop_services.sh`, `restart_services.sh` — local launcher scripts; logs land in `logs/`.
+
+### Removed
+- `backend/src/telephony/plivo_client.py`
+- `backend/src/agent/pipeline.py`, `backend/src/agent/plivo_transport.py`
+- The `GeminiLiveSTT` class inside `agent/gemini_stt.py` (batch transcribe functions kept — still used by `/transcribe` and `/chat/transcribe`)
+- `backend/requirements-voice.txt`
+- The `WebSocket /ws/plivo/{call_id}` route in `main.py`
+- The `/plivo/answer`, `/plivo/hangup`, `/plivo/inbound` webhook endpoints
+- `verify_plivo_signature` in `security.py`
+
+### Survives unchanged
+- Gemini-powered post-call qualifier (`agent/qualifier.py`)
+- Browser-chat agent (`api/chat.py`)
+- `/transcribe` + `/chat/transcribe` (Gemini batch STT)
+- Candidate / call / lead / analytics / logs endpoints
+- Frontend dashboard (only `plivo_call_uuid` → `vapi_call_id` in the Call type and one copy line on the call page)
+
 ## [0.4.0] — 2026-04-30
 
 ### Added

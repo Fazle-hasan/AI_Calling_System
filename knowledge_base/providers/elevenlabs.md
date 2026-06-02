@@ -1,6 +1,6 @@
-# ElevenLabs (optional / future)
+# ElevenLabs (optional)
 
-> Not in the default stack. Documented as a premium-tier opt-in.
+> **Status (June 2026):** With Vapi owning the live pipeline ([Decision 14](../07-decisions.md#decision-14--replace-plivo--pipecat-with-vapi-full-platform-swap)), enabling ElevenLabs is a dashboard toggle on the Vapi assistant — no code change needed. The Pipecat snippet below is historical.
 
 ## Why we'd add it
 

@@ -1,6 +1,6 @@
 """Authentication + webhook verification helpers.
 
-We use two distinct mechanisms:
+Two distinct mechanisms:
 
   • `require_api_key`  — FastAPI dependency for our own write endpoints.
     Clients send `Authorization: Bearer <API_SECRET>` (or `X-API-Key: <secret>`).
@@ -8,19 +8,18 @@ We use two distinct mechanisms:
     "change-me" — that keeps local dev frictionless while making it impossible
     to run a production deploy without the operator changing the secret.
 
-  • `verify_plivo_signature` — guards the Plivo webhook endpoints. Plivo signs
-    requests with HMAC-SHA256 using your auth token; we recompute the
-    signature and constant-time-compare. Skipped when PLIVO_AUTH_TOKEN is
-    unset (dev mode).
+  • `verify_vapi_webhook` — guards the Vapi webhook endpoint. Vapi has no
+    built-in HMAC signature scheme; the recommended pattern is to configure a
+    custom header on the assistant's `server.headers` config (e.g.
+    `X-Webhook-Secret: <random-long-string>`) and verify it server-side via
+    constant-time compare. Skipped when VAPI_WEBHOOK_SECRET is unset (dev mode).
 """
 
 from __future__ import annotations
 
-import hmac
 from secrets import compare_digest
-from urllib.parse import urlparse
 
-from fastapi import Header, HTTPException, Request, status
+from fastapi import Header, HTTPException, status
 from loguru import logger
 
 from .config import get_settings
@@ -64,58 +63,19 @@ async def require_api_key(
         )
 
 
-async def verify_plivo_signature(request: Request) -> None:
-    """Reject the request if the Plivo signature header is missing or wrong.
+async def verify_vapi_webhook(
+    x_webhook_secret: str | None = Header(default=None, alias="X-Webhook-Secret"),
+) -> None:
+    """Reject Vapi webhook requests that don't carry the configured shared secret.
 
-    Plivo signs every webhook with HMAC-SHA1 (V1) or HMAC-SHA256 (V3). We
-    implement V3 because that's what current Plivo accounts default to. V1
-    is left as a fallback for older accounts.
+    Configure on the Vapi side under Assistant → Advanced → Server URL → Headers:
+        X-Webhook-Secret: <same value as VAPI_WEBHOOK_SECRET>
 
-    Skipped if PLIVO_AUTH_TOKEN is empty — i.e. dev mode where you haven't
-    wired up real telephony yet.
+    Skipped when VAPI_WEBHOOK_SECRET is empty (dev mode).
     """
-    s = get_settings()
-    if not s.plivo_auth_token:
+    expected = get_settings().vapi_webhook_secret
+    if not expected:
         return
-
-    signature_v3 = request.headers.get("X-Plivo-Signature-V3")
-    nonce = request.headers.get("X-Plivo-Signature-V3-Nonce")
-    signature_v1 = request.headers.get("X-Plivo-Signature")
-
-    if not (signature_v3 or signature_v1):
-        logger.warning("[plivo-verify] missing signature header")
-        raise HTTPException(status_code=403, detail="missing Plivo signature")
-
-    body = await request.body()
-    url = str(request.url)
-    parsed = urlparse(url)
-    # Plivo signs the URL using the public host. If the proxy stripped scheme,
-    # fall back to the configured public_backend_url's scheme.
-    if parsed.scheme not in {"http", "https"}:
-        public = urlparse(s.public_backend_url)
-        if public.scheme:
-            url = url.replace(parsed.scheme + "://", public.scheme + "://", 1)
-
-    token = s.plivo_auth_token.encode()
-
-    if signature_v3 and nonce:
-        try:
-            import hashlib
-
-            base = f"{request.method.upper()}{url}{nonce}".encode() + body
-            digest = hmac.new(token, base, hashlib.sha256).hexdigest()
-            if compare_digest(digest, signature_v3):
-                return
-        except Exception:  # noqa: BLE001
-            logger.exception("[plivo-verify] V3 verification raised")
-
-    if signature_v1:
-        try:
-            from plivo.utils.signature_validation import validate_v1_signature
-
-            if validate_v1_signature(url, dict(await request.form()), signature_v1, s.plivo_auth_token):
-                return
-        except Exception:  # noqa: BLE001
-            logger.exception("[plivo-verify] V1 verification raised")
-
-    raise HTTPException(status_code=403, detail="invalid Plivo signature")
+    if not x_webhook_secret or not compare_digest(x_webhook_secret, expected):
+        logger.warning("[vapi-verify] missing or invalid X-Webhook-Secret header")
+        raise HTTPException(status_code=403, detail="invalid Vapi webhook signature")

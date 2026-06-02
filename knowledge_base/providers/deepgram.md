@@ -1,5 +1,7 @@
 # Deepgram
 
+> **Status (June 2026):** No longer wired into the live call path. STT/TTS during calls is configured **inside the Vapi assistant** ([Decision 14](../07-decisions.md#decision-14--replace-plivo--pipecat-with-vapi-full-platform-swap)) — pick Deepgram there if you want it. The Pipecat code snippets below are kept as historical reference. Our dashboard's `/tts/voices` and `/tts/preview` endpoints still hit Deepgram directly for **previews only**.
+
 ## Why
 
 - Lowest-latency real-time STT (typically <200 ms).

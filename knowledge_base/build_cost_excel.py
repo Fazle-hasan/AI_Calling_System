@@ -2,7 +2,13 @@
 Generates `cost_breakdown.xlsx` — a multi-sheet workbook explaining the per-minute
 call cost from first principles, all the way up to yearly projection.
 
-Run:  python3 knowledge_base/build_cost_excel.py
+STALE (June 2026): the per-component INR pricing assumed here (Plivo + Deepgram +
+Smallest.ai + Gemini) modeled the self-orchestrated stack that Decision 14 removed.
+The live stack now runs on Vapi, which bundles telephony + STT + LLM + TTS with a
+per-minute platform fee. This generator needs to be rewritten before the workbook
+is regenerated — see knowledge_base/04-costs.md for the new pricing shape.
+
+Run (after rewrite):  python3 knowledge_base/build_cost_excel.py
 """
 
 from __future__ import annotations

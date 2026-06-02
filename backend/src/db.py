@@ -152,12 +152,12 @@ def get_call(call_id: str) -> dict[str, Any] | None:
     return row
 
 
-def get_call_by_plivo_uuid(plivo_uuid: str) -> dict[str, Any] | None:
+def get_call_by_vapi_id(vapi_call_id: str) -> dict[str, Any] | None:
     res = (
         supabase()
         .table("calls")
         .select("*")
-        .eq("plivo_call_uuid", plivo_uuid)
+        .eq("vapi_call_id", vapi_call_id)
         .limit(1)
         .execute()
     )

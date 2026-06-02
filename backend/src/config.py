@@ -40,12 +40,17 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     database_url: str = ""
 
-    # Plivo
-    plivo_auth_id: str = ""
-    plivo_auth_token: str = ""
-    plivo_from_number: str = ""
+    # Vapi (telephony + STT/LLM/TTS pipeline are all owned by Vapi)
+    vapi_api_key: str = ""
+    vapi_assistant_id: str = ""
+    vapi_phone_number_id: str = ""
+    vapi_webhook_secret: str = ""
+    vapi_api_base: str = "https://api.vapi.ai"
+    # Optional per-call assistant override map, e.g. {"smallest": "asst_a", "deepgram": "asst_b"}.
+    # If empty, every call uses vapi_assistant_id.
+    vapi_assistant_overrides: dict[str, str] = Field(default_factory=dict)
 
-    # Deepgram
+    # Deepgram (only for the dashboard voice preview endpoint — not live calls)
     deepgram_api_key: str = ""
 
     # Gemini (LLM + STT + post-call qualifier).
@@ -98,7 +103,7 @@ def validate_keys() -> dict[str, bool]:
     s = get_settings()
     checks = {
         "supabase": bool(s.supabase_url and s.supabase_service_role_key),
-        "plivo": bool(s.plivo_auth_id and s.plivo_auth_token and s.plivo_from_number),
+        "vapi": bool(s.vapi_api_key and s.vapi_assistant_id and s.vapi_phone_number_id),
         "deepgram": bool(s.deepgram_api_key),
         "gemini": bool(s.google_api_key),
         "smallest": bool(s.smallest_api_key),

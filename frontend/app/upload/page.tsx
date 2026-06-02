@@ -32,6 +32,7 @@ export default function UploadPage() {
     accept: {
       "text/csv": [".csv"],
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+      "application/vnd.ms-excel": [".xls"],
     },
     maxFiles: 1,
     disabled: busy,
@@ -41,11 +42,12 @@ export default function UploadPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
         <div className="text-sm text-white/50">Candidates</div>
-        <h1 className="text-3xl font-semibold tracking-tight">Upload CSV</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">Upload CSV or Excel</h1>
         <p className="mt-1 text-sm text-white/60">
-          Required columns: <code className="rounded bg-white/10 px-1.5 py-0.5">name</code>,
-          <code className="ml-1 rounded bg-white/10 px-1.5 py-0.5">phone</code> (E.164, e.g. +919876543210).
-          Optional: email, experience_years, current_role, notes, source.
+          Only two columns are required:{" "}
+          <code className="rounded bg-white/10 px-1.5 py-0.5">name</code> and{" "}
+          <code className="rounded bg-white/10 px-1.5 py-0.5">phone</code> (E.164, e.g. +919876543210).
+          Optional columns (added if present): email, experience_years, current_role, notes, source.
         </p>
       </header>
 
@@ -60,9 +62,9 @@ export default function UploadPage() {
           <FileUp size={22} />
         </div>
         <div className="text-base font-medium">
-          {isDragActive ? "Drop the file here" : "Drag & drop your CSV, or click to browse"}
+          {isDragActive ? "Drop the file here" : "Drag & drop your CSV or Excel file, or click to browse"}
         </div>
-        <div className="text-xs text-white/50">.csv or .xlsx, up to a few thousand rows</div>
+        <div className="text-xs text-white/50">.csv, .xlsx or .xls — up to a few thousand rows</div>
         {busy && <div className="text-xs text-white/70">Uploading…</div>}
       </div>
 
@@ -95,12 +97,17 @@ export default function UploadPage() {
       )}
 
       <div className="card text-sm">
-        <div className="mb-2 font-medium">Example CSV</div>
+        <div className="mb-2 font-medium">Minimum example (CSV or first sheet of Excel)</div>
+        <pre className="overflow-x-auto rounded-lg bg-black/40 p-3 text-xs text-white/70">
+{`name,phone
+Rohit Sharma,+919876543210
+Anita Verma,+919812345678
+Vikram Rao,+919900011223`}
+        </pre>
+        <div className="mt-3 mb-1 text-xs font-medium text-white/60">With optional columns</div>
         <pre className="overflow-x-auto rounded-lg bg-black/40 p-3 text-xs text-white/70">
 {`name,phone,email,experience_years,current_role,notes
-Rohit Sharma,+919876543210,rohit@example.com,1.5,Customer Associate,Worked at a BPO in Pune
-Anita Verma,+919812345678,anita@example.com,0,Fresher,Graduated 2025
-Vikram Rao,+919900011223,vikram@example.com,3,Senior Voice Agent,Night shift OK`}
+Rohit Sharma,+919876543210,rohit@example.com,1.5,Customer Associate,Worked at a BPO in Pune`}
         </pre>
       </div>
     </div>

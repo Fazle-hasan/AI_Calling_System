@@ -21,4 +21,6 @@ build/
 
 backend/uploads/
 backend/logs/
+logs/
+.run/
 *.sqlite

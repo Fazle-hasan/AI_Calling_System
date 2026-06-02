@@ -13,7 +13,7 @@ create table if not exists candidates (
     phone             text not null unique,
     email             text,
     experience_years  numeric,
-    current_role      text,
+    "current_role"    text,
     source            text,
     notes             text,
     tags              text[] default '{}',
@@ -32,7 +32,7 @@ create index if not exists idx_candidates_phone on candidates(phone);
 create table if not exists calls (
     id                  uuid primary key default uuid_generate_v4(),
     candidate_id        uuid references candidates(id) on delete cascade,
-    plivo_call_uuid     text unique,
+    vapi_call_id        text unique,
     direction           text not null check (direction in ('outbound','inbound')),
     from_number         text,
     to_number           text,

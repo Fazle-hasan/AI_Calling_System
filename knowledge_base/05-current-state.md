@@ -1,6 +1,6 @@
 # Current Implementation State
 
-> Snapshot as of April 29, 2026.
+> Snapshot as of June 2, 2026 — after the Plivo→Vapi migration (Decision 14).
 
 ## What's wired and works
 
@@ -14,24 +14,30 @@
 | Startup `validate_keys()` logs missing integrations | ✅ | `src/config.py` |
 | Supabase client (lazy, returns 503 if unconfigured) | ✅ | `src/db.py` |
 | Candidates CRUD + CSV/XLSX upload (libphonenumber validation) | ✅ | `src/api/candidates.py` |
-| Outbound call trigger | ✅ | `src/api/calls.py` |
-| Batch call trigger | ✅ | `src/api/calls.py` |
-| Plivo answer/hangup webhooks | ✅ | `src/api/calls.py` |
-| Plivo inbound webhook (caller-ID lookup) | ✅ | `src/api/calls.py` |
+| Outbound call trigger (POST /calls/trigger, /calls/quick, /calls/batch) | ✅ | `src/api/calls.py` |
+| Vapi webhook handler (POST /vapi/webhook) | ✅ | `src/api/calls.py` |
+| `verify_vapi_webhook` shared-secret check | ✅ | `src/security.py` |
+| `require_api_key` auth dependency | ✅ | `src/security.py` |
+| Vapi REST client (place_call, hangup) | ✅ | `src/telephony/vapi_client.py` |
 | Lead listing + dashboard analytics | ✅ | `src/api/leads.py` |
 | Logs API (tail/grep/by-call) | ✅ | `src/api/logs.py` |
 | `/transcribe` endpoint (Gemini batch STT) | ✅ | `src/api/transcribe.py` |
+| `/chat/*` browser chat with Gemini | ✅ | `src/api/chat.py` |
+| `/tts/voices` + `/tts/preview` (Smallest/Deepgram preview only) | ✅ | `src/api/tts.py` |
 | Logging system (loguru, files, JSON, request middleware) | ✅ | `src/logging_config.py` |
 | Lead qualifier (Gemini → JSON schema) | ✅ | `src/agent/qualifier.py` |
 | Audio-based qualifier (Gemini reads recording) | ✅ | `src/agent/qualifier.py::qualify_call_from_audio` |
 | Gemini batch STT helper | ✅ | `src/agent/gemini_stt.py::transcribe_*` |
-| Gemini Live STT class | ✅ | `src/agent/gemini_stt.py::GeminiLiveSTT` |
 | System prompt + opening lines | ✅ | `src/agent/prompts.py` |
-| Smallest.ai TTS Pipecat service | ✅ | `src/agent/tts_smallest.py` |
-| Plivo ↔ Pipecat audio transport | ✅ | `src/agent/plivo_transport.py` |
-| Voice pipeline (Pipecat) | ✅ | `src/agent/pipeline.py` |
-| Pipecat lazy import (server boots without it) | ✅ | `src/agent/pipeline.py` |
-| Provider fallback chain (Deepgram → Gemini Live, Smallest.ai → Aura) | ✅ | `src/agent/pipeline.py` |
+
+### Vapi side (configured in dashboard, not in our repo)
+
+| Item | Status | Where |
+|---|:---:|---|
+| Assistant (system prompt, model, transcriber, voice) | ⚙️ Configure in Vapi dashboard | `VAPI_ASSISTANT_ID` |
+| Phone number (DID) | ⚙️ Buy/import in Vapi dashboard | `VAPI_PHONE_NUMBER_ID` |
+| Server URL → our `/vapi/webhook` | ⚙️ Set on assistant Advanced → Server URL | with `X-Webhook-Secret` header |
+| VAD / barge-in / interruption / recording | ⚙️ Built-in, configured on assistant | — |
 
 ### Frontend (Next.js 14)
 
@@ -45,10 +51,11 @@
 | Call detail (chat-style transcript, lead card, recording) | ✅ | `app/calls/[id]/page.tsx` |
 | Leads (filterable grid) | ✅ | `app/leads/page.tsx` |
 | Logs viewer (live tail, grep, structured calls table) | ✅ | `app/logs/page.tsx` |
+| Talk page: phone call + browser chat | ✅ | `app/call/page.tsx` |
 | Sidebar navigation (lucide icons) | ✅ | `components/Sidebar.tsx` |
-| Voice A/B toggle (Smallest.ai ↔ Deepgram Aura) | ✅ | `components/VoiceToggle.tsx` |
+| Voice toggle (label maps to Vapi assistant override) | ✅ | `components/VoiceToggle.tsx` |
 | Dark theme + glassmorphism cards | ✅ | `app/globals.css` |
-| Auto-refresh on dashboards (every 2-15 sec) | ✅ | `@tanstack/react-query` |
+| Auto-refresh on dashboards (every 2–15 sec) | ✅ | `@tanstack/react-query` |
 
 ### Infrastructure
 
@@ -57,70 +64,59 @@
 | Backend Dockerfile | ✅ | `backend/Dockerfile` |
 | Frontend Dockerfile | ✅ | `frontend/Dockerfile` |
 | `docker-compose.yml` (one-command up) | ✅ | root |
-| Postgres schema migration | ✅ | `supabase/migrations/001_init.sql` |
+| Local launcher scripts (start/stop/restart, PIDs in `.run/`, logs in `logs/`) | ✅ | `start_services.sh`, `stop_services.sh`, `restart_services.sh` |
+| Postgres schema | ✅ | `supabase/migrations/001_init.sql` |
+| Plivo→Vapi rename migration | ✅ | `supabase/migrations/002_plivo_to_vapi.sql` |
 | Daily/error log rotation | ✅ | `backend/src/logging_config.py` |
 | Log gzip compression after rotation | ✅ | loguru built-in |
-| `.gitignore` excludes `.env`, `logs/`, `node_modules/`, etc. | ✅ | root |
-
-### Documentation
-
-| Item | Status | File |
-|---|:---:|---|
-| Public README | ✅ | `README.md` |
-| Step-by-step setup guide | ✅ | `SETUP.md` |
-| Architecture diagram (10+ layers, capacity table) | ✅ | `docs/architecture.drawio` |
-| Knowledge base | ✅ | `knowledge_base/` (this folder) |
-| Tier-based `.env` (clear required vs optional) | ✅ | `.env.example` |
 
 ## What's running locally right now
 
-| Process | PID file | URL |
-|---|---|---|
-| Backend (uvicorn --reload) | foreground watchfiles | http://localhost:8000 |
-| Frontend (next dev) | foreground | http://localhost:3000 |
+| Process | URL |
+|---|---|
+| Backend (uvicorn --reload, `.venv`) | http://localhost:8000 |
+| Frontend (next dev) | http://localhost:3000 |
 
-Logs at `backend/logs/{app,error,calls}.{log,jsonl}` — also viewable at http://localhost:3000/logs.
+Backend app logs at `backend/logs/{app,error,calls}.{log,jsonl}`; launcher script stdout at `logs/backend-*.log` and `logs/frontend-*.log` with `backend.log` / `frontend.log` symlinks to the latest.
 
 ## What's stubbed but not wired
 
 | Item | Reason |
 |---|---|
-| ATS / CRM webhook out (HubSpot, Lever, Zoho) | Architecture has it; not implemented |
-| DNCR / TRAI DND check before dial | Compliance; tag in architecture |
-| Scheduled batch calls (APScheduler) | `apscheduler` is in requirements; no scheduler module wired yet |
-| Voice worker as separate process / k8s pod | Architecture has it; today shares process with REST API |
+| ATS / CRM webhook out (HubSpot, Lever, Zoho) | Not implemented |
+| DNCR / TRAI DND check before dial | Compliance; not implemented |
+| Scheduled batch calls (APScheduler) | `apscheduler` is in requirements; no scheduler module wired |
 | Auth on the dashboard | TODO before any production use |
-| Recording transcoding & S3 upload | Architecture has it; recordings go to Plivo's URL today |
+| Recording fetch / re-host | Today the `recording_url` is whatever Vapi/its TTS provider returns |
 
 ## What's documented but optional
 
 | Item | When to add |
 |---|---|
-| ElevenLabs Flash v2.5 as a third TTS choice | When client requests premium voice quality |
-| Smallest.ai Pulse as alternate STT | If you want single-vendor for STT+TTS |
+| Multiple Vapi assistants for voice A/B | When ready to compare voices/transcribers — map via `VAPI_ASSISTANT_OVERRIDES` |
 | pgvector RAG for company FAQ | When agent needs to answer arbitrary questions |
-| Multi-region deploy | When latency to non-Indian numbers matters |
+| BYO Twilio/Telnyx under Vapi | If we need direct telephony cost control |
 | Sentry / Prometheus / Loki | Before production |
 
 ## Outstanding TODOs (priority-ranked)
 
-1. **Get the keys.** User has only Gemini today. Needs Plivo + Deepgram + Supabase + Smallest.ai for full functionality. Steps in `06-setup.md`.
-2. **Run Supabase migration.** SQL file ready at `supabase/migrations/001_init.sql`.
-3. **Set up ngrok or Cloudflare Tunnel** to expose backend to Plivo webhooks during dev.
-4. **Install voice pipeline venv:** `python -m venv .venv-voice && source .venv-voice/bin/activate && pip install -r backend/requirements-voice.txt`. Required for live calls.
-5. **First end-to-end test call** to user's own phone.
-6. **Add auth** (Supabase Auth or simple API-key middleware) — should not run in production without this.
+1. **Get the keys.** Vapi (api key, assistant id, phone number id), Supabase, Gemini.
+2. **Run Supabase migrations.** `001_init.sql` for fresh DBs; `002_plivo_to_vapi.sql` for upgrades (idempotent — safe on both).
+3. **Configure the Vapi assistant.** System prompt with `{{candidate_name}}`/`{{company_name}}`/etc. variables, transcriber, voice, server URL.
+4. **Set up ngrok or Cloudflare Tunnel** so Vapi can reach `/vapi/webhook` from the public internet.
+5. **First end-to-end test call** to your own phone.
+6. **Generate `VAPI_WEBHOOK_SECRET`** and add `X-Webhook-Secret` to the assistant's Server URL headers (before going to production).
+7. **Add auth on the dashboard** (Supabase Auth or simple API-key middleware) — required before production.
 
 ## Known issues / gotchas
 
 | Issue | Where | Workaround |
 |---|---|---|
-| `pipecat-ai` requires `protobuf>=6` but `google-genai` allows `<6` ⇒ install conflict | requirements split | Two venvs: `requirements.txt` (no pipecat) + `requirements-voice.txt` (pipecat) |
-| `pipecat-ai` API drift between minor versions | `agent/pipeline.py` | Lazy imports + try/except + clear error message; pinned to 0.0.108 |
 | `gemini-2.0-flash` deprecates June 1, 2026 | env, config | Default switched to `gemini-2.5-flash-lite` |
 | `google-generativeai` package itself deprecated | qualifier, gemini_stt | Migrated to modern `google-genai` SDK |
 | Frontend Next.js 14.2.18 has security advisory | frontend/package.json | Upgrade to latest 14.x or move to 15 (planned) |
-| Plivo audio stream protocol can change subtly | `plivo_transport.py` | Well-commented; ~170 lines; tweak field names if Plivo rev's the spec |
+| Vapi cost model differs from the old self-orchestrated stack | `knowledge_base/04-costs.md` | Cost xlsx needs to be rebuilt; markdown has new indicative numbers |
+| INR conversion in `end-of-call-report` uses a hard-coded ₹84/USD | `api/calls.py::_handle_end_of_call` | Update or move to a live FX lookup if precision matters |
 
 ## Verified ports
 
@@ -129,4 +125,3 @@ Logs at `backend/logs/{app,error,calls}.{log,jsonl}` — also viewable at http:/
 | 8000 | Backend FastAPI |
 | 3000 | Frontend Next.js |
 | 5432 | Postgres (when self-hosted) |
-| 6379 | Redis (when added) |

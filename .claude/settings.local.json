@@ -1,0 +1,26 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -c ' *)",
+      "Bash(curl -fsS -X POST http://127.0.0.1:8000/candidates/upload -H 'X-API-Key: __TRACKED_VAR__' -F 'file=@/tmp/test_candidates.xlsx;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' -w '\\\\nHTTP %{http_code}\\\\n')",
+      "Bash(python3 -m json.tool)",
+      "Bash(/Users/fazle.husain/Downloads/Projects/ai_calling_agent/backend/.venv/bin/python)",
+      "Bash(curl -sS -X POST http://127.0.0.1:8000/candidates/upload -H 'X-API-Key: __TRACKED_VAR__' -F file=@/tmp/test_candidates.xlsx -w '\\\\nHTTP %{http_code}\\\\n')",
+      "Bash(curl -s http://127.0.0.1:8000/openapi.json)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('quick:', '/calls/quick' in d['paths']\\)\")",
+      "Bash(curl -sS -X POST http://127.0.0.1:8000/calls/quick -H 'Content-Type: application/json' -H 'X-API-Key: __TRACKED_VAR__' -d '{\"name\":\"Quick Call Test\",\"phone\":\"+919876543210\",\"voice_provider\":\"smallest\"}' -w '\\\\nHTTP %{http_code}\\\\n')",
+      "Bash(curl -s \"http://127.0.0.1:8000/candidates?search=Quick\")",
+      "Bash(curl *)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); [print\\(m.upper\\(\\), p\\) for p,ops in d['paths'].items\\(\\) if '/tts' in p for m in ops if m in \\('get','post'\\)]\")",
+      "Bash(xargs -r kill -9)",
+      "Bash(SSL_CERT_FILE=\"/Users/fazle.husain/Downloads/Projects/ai_calling_agent/backend/.venv/lib/python3.11/site-packages/certifi/cacert.pem\" .venv/bin/uvicorn src.main:app --reload --port 8000 --host 127.0.0.1)",
+      "Bash(npm run *)",
+      "Bash(chmod +x /Users/fazle.husain/Downloads/Projects/ai_calling_agent/start_services.sh /Users/fazle.husain/Downloads/Projects/ai_calling_agent/stop_services.sh /Users/fazle.husain/Downloads/Projects/ai_calling_agent/restart_services.sh)",
+      "WebFetch(domain:docs.vapi.ai)",
+      "WebFetch(domain:api.vapi.ai)",
+      "Bash(/Users/fazle.husain/Downloads/Projects/ai_calling_agent/stop_services.sh)",
+      "Bash(/Users/fazle.husain/Downloads/Projects/ai_calling_agent/start_services.sh)",
+      "Bash(/Users/fazle.husain/Downloads/Projects/ai_calling_agent/restart_services.sh)"
+    ]
+  }
+}

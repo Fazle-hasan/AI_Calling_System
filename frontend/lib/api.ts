@@ -23,7 +23,7 @@ export type Candidate = {
 export type Call = {
   id: string;
   candidate_id: string | null;
-  plivo_call_uuid?: string | null;
+  vapi_call_id?: string | null;
   direction: "outbound" | "inbound";
   from_number?: string | null;
   to_number?: string | null;
@@ -112,11 +112,70 @@ export const endpoints = {
       api
         .post<{ call_id: string }>("/calls/trigger", { candidate_id, voice_provider })
         .then((r) => r.data),
+    quick: (name: string, phone: string, voice_provider?: "smallest" | "deepgram") =>
+      api
+        .post<{ call_id: string; candidate_id: string; vapi_call_id?: string }>(
+          "/calls/quick",
+          { name, phone, voice_provider }
+        )
+        .then((r) => r.data),
     batch: (candidate_ids: string[], voice_provider: "smallest" | "deepgram") =>
       api
         .post<{ results: any[] }>("/calls/batch", { candidate_ids, voice_provider })
         .then((r) => r.data),
     requalify: (id: string) => api.post<Lead>(`/calls/${id}/requalify`).then((r) => r.data),
+  },
+  chat: {
+    start: (name?: string) =>
+      api
+        .post<{ conversation_id: string; opening: string }>("/chat/start", { name })
+        .then((r) => r.data),
+    message: (conversation_id: string, user_message: string) =>
+      api
+        .post<{
+          conversation_id: string;
+          reply: string;
+          history: { role: "user" | "model"; text: string }[];
+        }>("/chat/message", { conversation_id, user_message })
+        .then((r) => r.data),
+    end: (conversation_id: string) =>
+      api.delete<{ ended: boolean }>(`/chat/${conversation_id}`).then((r) => r.data),
+    transcribe: (blob: Blob, filename = "speech.webm") => {
+      const fd = new FormData();
+      fd.append("file", blob, filename);
+      return api
+        .post<{ text: string; bytes: number; mime_type: string }>("/chat/transcribe", fd, {
+          headers: { "Content-Type": "multipart/form-data" },
+        })
+        .then((r) => r.data);
+    },
+  },
+  tts: {
+    voices: () =>
+      api
+        .get<{
+          providers: Array<{
+            id: "smallest" | "deepgram";
+            label: string;
+            configured: boolean;
+            voices: { id: string; label: string }[];
+            default_voice: string;
+            supports_speed: boolean;
+            languages: string[];
+          }>;
+        }>("/tts/voices")
+        .then((r) => r.data.providers),
+    previewBlob: (params: {
+      provider: "smallest" | "deepgram";
+      voice_id: string;
+      text: string;
+      speed?: number;
+      language?: string;
+      sample_rate?: number;
+    }) =>
+      api
+        .post("/tts/preview", params, { responseType: "blob" })
+        .then((r) => r.data as Blob),
   },
   leads: {
     list: (params?: { interest_level?: string; limit?: number }) =>

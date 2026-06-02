@@ -1,6 +1,19 @@
 # Architecture Summary
 
-> **Visual:** open `docs/architecture.drawio` in [draw.io](https://app.diagrams.net) for the detailed multi-layer diagram with capacity planning table.
+> **⚠️ STALE (June 2026).** The diagrams and component table below describe the pre-Vapi self-orchestrated stack (Plivo + Pipecat + Deepgram + Smallest.ai). After [Decision 14](./07-decisions.md#decision-14--replace-plivo--pipecat-with-vapi-full-platform-swap) the live call path collapses to:
+>
+> ```
+> HR → Next.js → FastAPI → Vapi REST  → PSTN → candidate
+>                  ▲                 ▼
+>                  └── /vapi/webhook ◀── Vapi (status / transcript / end-of-call)
+>                                          │
+>                                          ▼ (background)
+>                                   Gemini qualifier → Supabase
+> ```
+>
+> The pipecat/transport/WebSocket layers in the legacy diagram below are gone. `docs/architecture.drawio` still needs to be redrawn.
+
+> **Visual (legacy):** open `docs/architecture.drawio` in [draw.io](https://app.diagrams.net) for the detailed multi-layer diagram with capacity planning table — note it predates Decision 14.
 
 ## Core data flow — one outbound call
 

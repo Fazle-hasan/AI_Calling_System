@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Phone, Sparkles, Upload, ScrollText } from "lucide-react";
+import { LayoutDashboard, Users, Phone, PhoneCall, Sparkles, Upload, ScrollText, Volume2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const nav = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/candidates", label: "Candidates", icon: Users },
+  { href: "/call", label: "Quick Call", icon: PhoneCall },
   { href: "/calls", label: "Calls", icon: Phone },
+  { href: "/voice", label: "Voice Test", icon: Volume2 },
   { href: "/leads", label: "Leads", icon: Sparkles },
-  { href: "/upload", label: "Upload CSV", icon: Upload },
+  { href: "/upload", label: "Upload", icon: Upload },
   { href: "/logs", label: "Logs", icon: ScrollText },
 ];
 
@@ -29,7 +31,7 @@ export function Sidebar() {
       </div>
       <nav className="space-y-1">
         {nav.map((n) => {
-          const active = path === n.href || (n.href !== "/" && path?.startsWith(n.href));
+          const active = path === n.href || (n.href !== "/" && path?.startsWith(n.href + "/"));
           const Icon = n.icon;
           return (
             <Link

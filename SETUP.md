@@ -1,6 +1,6 @@
 # Step-by-step Setup Guide
 
-This walks you through getting the AI calling agent running end-to-end: accounts, keys, database, local run, and putting it in front of Plivo.
+This walks you through getting the AI calling agent running end-to-end: accounts, keys, database, local run, and wiring Vapi to your webhook.
 
 ---
 
@@ -9,10 +9,15 @@ This walks you through getting the AI calling agent running end-to-end: accounts
 | Service | Plan | What to copy |
 |---|---|---|
 | [Supabase](https://supabase.com) | Free | Project URL, **service_role** key, **anon** key, Postgres connection string |
-| [Plivo](https://plivo.com) | Pay-as-you-go | Auth ID, Auth Token; buy an **India DID** number (~$1/mo) |
+| [Vapi](https://dashboard.vapi.ai) | Pay-as-you-go | Private API key; buy or import a phone number → copy its `phoneNumberId`; create an Assistant → copy its `id` |
+| [Google AI Studio](https://aistudio.google.com/app/apikey) | Free | API key (for post-call qualifier + browser chat + /transcribe) |
+
+Optional (only for the dashboard's voice preview endpoint — not used for live calls):
+
+| Service | Plan | What to copy |
+|---|---|---|
 | [Deepgram](https://console.deepgram.com) | Free $200 credit | API key |
-| [Google AI Studio](https://aistudio.google.com/app/apikey) | Free | API key (for Gemini Flash) |
-| [Smallest.ai](https://waves.smallest.ai) | Pay-as-you-go | API key, pick a voice id (e.g. `emily`, `arjun`, `diya`) |
+| [Smallest.ai](https://waves.smallest.ai) | Pay-as-you-go | API key + voice id |
 
 ---
 
@@ -20,31 +25,51 @@ This walks you through getting the AI calling agent running end-to-end: accounts
 
 1. In your Supabase project → **SQL editor** → **New query**.
 2. Paste the full contents of `supabase/migrations/001_init.sql` and run it.
-3. Verify: **Table editor** now shows `candidates`, `calls`, `transcripts`, `lead_qualifications`, `call_batches`, `call_batch_items`.
+3. If you are upgrading an existing database that still has the `plivo_call_uuid` column, also run `supabase/migrations/002_plivo_to_vapi.sql`. It is idempotent and safe on a fresh DB.
+4. Verify: **Table editor** now shows `candidates`, `calls`, `transcripts`, `lead_qualifications`, `call_batches`, `call_batch_items`.
 
 ---
 
-## 3. Fill in `.env`
+## 3. Configure the Vapi assistant
+
+In the Vapi dashboard, create the assistant the agent will use:
+
+1. **Assistants → New Assistant**.
+2. Set the system prompt — drop in the recruiter prompt from `backend/src/agent/prompts.py` and reference job copy via variables like `{{candidate_name}}`, `{{company_name}}`, `{{job_title}}`, `{{job_salary_range}}`, `{{recruiter_name}}`. These are sent from our backend on every call via `assistantOverrides.variableValues`.
+3. Pick a model (e.g. GPT-4o-mini or Gemini), a transcriber (Deepgram Nova-3 recommended for Indian English), and a voice.
+4. Set **Maximum Duration** to match `MAX_CALL_DURATION_SECONDS` in `.env` (default 7 minutes).
+5. **Advanced → Server URL**:
+   - URL: `https://<PUBLIC_BACKEND_URL>/vapi/webhook`
+   - Headers: `X-Webhook-Secret: <same value as VAPI_WEBHOOK_SECRET in .env>`
+6. Copy the assistant's `id` for `VAPI_ASSISTANT_ID`.
+
+Phone number setup:
+
+1. **Phone Numbers → Buy** (or import a Twilio/Telnyx number).
+2. Under the number's settings, set **Assistant** → the assistant you just created. This handles inbound. Outbound calls pass an `assistantId` per call, so inbound assignment doesn't affect them.
+3. Copy the `phoneNumberId` for `VAPI_PHONE_NUMBER_ID`.
+
+---
+
+## 4. Fill in `.env`
 
 ```bash
 cp .env.example .env
 ```
 
-Open `.env` and set every variable. The ones you **must** fill for anything to work:
+Must-fill:
 
-- `PUBLIC_BACKEND_URL` — start with `http://localhost:8000`; you'll update after step 6.
+- `PUBLIC_BACKEND_URL` — start with `http://localhost:8000`; update after step 6.
 - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_ANON_KEY`, `DATABASE_URL`
-- `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN`, `PLIVO_FROM_NUMBER` (your DID, E.164 format)
-- `DEEPGRAM_API_KEY`
+- `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, `VAPI_PHONE_NUMBER_ID`, `VAPI_WEBHOOK_SECRET`
 - `GOOGLE_API_KEY`
-- `SMALLEST_API_KEY`, `SMALLEST_VOICE_ID`
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same as Supabase pair)
 
-Customize the job copy (`COMPANY_NAME`, `JOB_TITLE`, etc.) — the agent speaks these aloud.
+Customize the job copy (`COMPANY_NAME`, `JOB_TITLE`, etc.) — these are sent to Vapi as `variableValues` and substituted into the assistant's system prompt.
 
 ---
 
-## 4. Run the stack
+## 5. Run the stack
 
 ### Option A — Docker (recommended)
 
@@ -67,11 +92,19 @@ npm install
 npm run dev
 ```
 
+Or use the helper scripts at the project root:
+
+```bash
+./start_services.sh    # backend (.venv) + frontend
+./stop_services.sh
+./restart_services.sh
+```
+
 Open http://localhost:3000 — you should see the dashboard.
 
 ---
 
-## 5. Upload candidates
+## 6. Upload candidates
 
 1. In the UI go to **Upload CSV**.
 2. Drop the example file `backend/data/candidates.example.csv` (edit phone numbers to your own first for a test).
@@ -79,9 +112,9 @@ Open http://localhost:3000 — you should see the dashboard.
 
 ---
 
-## 6. Expose the backend to Plivo
+## 7. Expose the backend to Vapi
 
-Plivo needs a **public HTTPS** URL to send webhooks & open WebSockets.
+Vapi needs a **public HTTPS** URL to send webhooks (call status, transcripts, end-of-call report).
 
 ### Dev — ngrok
 
@@ -92,44 +125,33 @@ ngrok http 8000
 Copy the `https://xxxx.ngrok-free.app` URL and:
 
 1. Update `PUBLIC_BACKEND_URL` in `.env` to that URL.
-2. Restart the backend (`docker compose up -d --force-recreate backend`).
+2. In the Vapi assistant's **Advanced → Server URL**, set the URL to `https://xxxx.ngrok-free.app/vapi/webhook`.
+3. Restart the backend (`docker compose up -d --force-recreate backend` or `./restart_services.sh`).
 
 ### Prod — deploy to a VPS
 
-Deploy `docker-compose up -d` on any VPS (Hetzner CX22 in Singapore/Germany is fine; DigitalOcean BLR1 gives lowest latency to India). Put it behind Caddy / nginx + Let's Encrypt. Set `PUBLIC_BACKEND_URL=https://your-domain.com`.
-
----
-
-## 7. Wire up Plivo
-
-In the Plivo console:
-
-1. **Voice → Applications → Create new**
-   - Name: `AI Calling Agent`
-   - Answer URL: `https://<PUBLIC_BACKEND_URL>/plivo/inbound`
-   - Answer Method: `POST`
-   - Hangup URL: `https://<PUBLIC_BACKEND_URL>/plivo/hangup?call_id=unknown` (for inbound legs Plivo sends `CallUUID`, our hangup route logs best-effort)
-   - Hangup Method: `POST`
-2. **Numbers → your DID → Edit** → assign this application. Now inbound calls will hit our agent.
-
-Outbound calls set their own Answer/Hangup URLs per call, so no extra config needed.
+Deploy `docker-compose up -d` on any VPS. Put it behind Caddy / nginx + Let's Encrypt. Set `PUBLIC_BACKEND_URL=https://your-domain.com` and point the Vapi server URL there.
 
 ---
 
 ## 8. Make your first call
 
-1. In the UI go to **Candidates**, pick a row (your own number first!), choose voice provider **Smallest.ai** or **Deepgram Aura**.
-2. Click **Call**.
-3. Your phone rings. Pick up — the agent greets you and starts qualifying.
-4. After the call, open **Calls → <the call>** — you'll see the transcript appear in real-time and the lead qualification populate ~5 seconds after hangup.
+1. In the UI go to **Talk to a candidate** → **Phone Call** tab.
+2. Enter your own number, click **Call**.
+3. Your phone rings. Pick up — the Vapi assistant greets you and starts qualifying.
+4. After the call, open the call detail — you'll see the transcript that streamed in via webhooks, and the lead qualification populate ~5 seconds after hangup.
 
 ---
 
-## 9. Trial both voices (A/B test)
+## 9. A/B testing multiple voices
 
-1. Select 25 candidates → Voice = **Smallest.ai** → **Call selected**.
-2. Select another 25 → Voice = **Deepgram Aura** → **Call selected**.
-3. Next day, open the **Dashboard** → scroll to **Voice A/B** chart to compare `calls` vs `leads` per voice.
+To test different voices, create multiple Vapi assistants (one per voice configuration). Then in `.env`:
+
+```
+VAPI_ASSISTANT_OVERRIDES={"smallest":"asst_aaa","deepgram":"asst_bbb"}
+```
+
+The dashboard's voice toggle will route each call to the corresponding assistant. The `voice_provider` column on `calls` keeps working as the A/B label.
 
 ---
 
@@ -137,15 +159,16 @@ Outbound calls set their own Answer/Hangup URLs per call, so no extra config nee
 
 - Upload fresh CSVs anytime from **Upload CSV** (duplicates are updated in place by phone number).
 - Candidates marked `do_not_call` are auto-skipped by the call trigger.
-- Calls older than `MAX_CALL_DURATION_SECONDS` (default 7 min) are auto-hung-up.
+- Set the hard call duration cap both in `.env` (`MAX_CALL_DURATION_SECONDS`) and on the Vapi assistant for defense-in-depth.
 - Re-qualify any call by opening it and clicking **Re-qualify** (useful if you edit the qualifier prompt).
 
 ---
 
 ## Troubleshooting
 
-- **No audio from agent** — make sure `PUBLIC_BACKEND_URL` is `https://` (not http) in prod, and your TLS cert is valid. Plivo will refuse plain WS.
+- **No audio from agent** — confirm `PUBLIC_BACKEND_URL` and the Vapi assistant's server URL are both HTTPS, and the assistant has a voice configured. Vapi will silently fail TTS if the voice provider key on its side is invalid.
 - **"invalid phone number" on upload** — phones must be parseable by libphonenumber; easiest is E.164 (`+91…`).
-- **Transcript is empty** — check backend logs for Deepgram errors; also verify `DEEPGRAM_API_KEY` has enough credit.
-- **Qualifier never runs** — it's triggered from the `/plivo/hangup` webhook. If Plivo can't reach your hangup URL, qualification won't happen. Visit `/calls/{id}` and click **Re-qualify** to run manually.
-- **"smallest.ai TTS error"** — double-check `SMALLEST_API_KEY` and `SMALLEST_VOICE_ID`. The pipeline will auto-fallback to Deepgram Aura if the key is missing.
+- **Transcripts empty** — check the Vapi call log in their dashboard; if there are transcripts there but not in our DB, the webhook isn't reaching us. Verify ngrok, `PUBLIC_BACKEND_URL`, and the assistant's Server URL.
+- **403 on /vapi/webhook** — the `X-Webhook-Secret` header on the Vapi side doesn't match `VAPI_WEBHOOK_SECRET` in `.env`.
+- **Qualifier never runs** — it's triggered from the `end-of-call-report` webhook. If that doesn't reach us, qualification won't happen. Visit `/calls/{id}` and click **Re-qualify** to run manually.
+- **502 telephony provider error on /calls/trigger** — `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, or `VAPI_PHONE_NUMBER_ID` is missing or wrong. Check backend logs for the upstream error message.

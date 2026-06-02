@@ -1,36 +1,29 @@
 # AI Calling Agent — BPO Hiring
 
-A production-ready AI voice agent for **inbound + outbound hiring calls** in India. Built for a **₹15,000/month** budget at ~4,500 min/month (50 calls/day × 3 min).
+A production-ready AI voice agent for **inbound + outbound hiring calls** in India. Voice pipeline runs on **Vapi**; we own the recruiter logic, candidate database, and dashboard.
 
 ## What it does
 
 - Upload a CSV of candidate phone numbers → agent calls them.
-- Handles inbound callbacks on the same Plivo number.
+- Handles inbound callbacks on the same Vapi number.
 - Holds a natural English conversation: pitches the BPO role, answers questions, collects qualifying info (experience, CTC, notice period, location, shift).
-- After each call, classifies the candidate as **interested lead / maybe / not interested** with structured fields.
+- After each call, classifies the candidate as **interested lead / maybe / not interested** with structured fields (Gemini-powered post-call qualifier).
 - Stores transcripts + qualifications in **Supabase Postgres**.
 - Web dashboard (Next.js) to upload CSVs, browse candidates, trigger calls, A/B test voices, view leads, tail logs.
 
-## At-a-glance cost (verified April 2026)
+## At-a-glance cost
 
-| | |
-|---|---:|
-| Per minute (all-in) | **₹2.19** |
-| Per 3-min call | **₹6.58** |
-| Per month (1,500 calls / 4,500 min) | **₹9,876** |
-| Buffer under budget | **~₹5,124/mo** |
+Vapi bundles telephony + STT + LLM + TTS into a single per-minute fee plus passthrough provider charges. See [`knowledge_base/04-costs.md`](./knowledge_base/04-costs.md) for the up-to-date model — the previously-quoted ₹15K/month figure was built on a self-orchestrated stack and no longer applies after the Plivo→Vapi swap.
 
-Full breakdown: open `knowledge_base/cost_breakdown.xlsx` (9-sheet model) or read [`knowledge_base/04-costs.md`](./knowledge_base/04-costs.md).
+> The 9-sheet xlsx workbook (`knowledge_base/cost_breakdown.xlsx`) reflects the old stack and needs to be rebuilt in Vapi terms.
 
 ## Tech stack
 
 | Layer | Choice |
 |---|---|
-| Telephony | Plivo (India local DIDs) |
-| STT | Deepgram Nova-3 (primary) · Gemini 2.5 Live (fallback) |
-| LLM | Google Gemini 2.5 Flash Lite |
-| TTS | Smallest.ai Lightning V2 (primary) · Deepgram Aura-2 (fallback) |
-| Voice orchestration | Pipecat (Python, lazy-imported, separate venv) |
+| Voice platform | **Vapi** (telephony + STT + LLM + TTS bundled) |
+| Post-call qualifier | Google Gemini 2.5 Flash Lite |
+| Browser chat + batch transcribe | Google Gemini 2.5 Flash Lite |
 | Backend | FastAPI · Loguru · pydantic-settings · supabase-py |
 | Frontend | Next.js 14 App Router · Tailwind · TanStack Query |
 | Database | Supabase Postgres |
@@ -73,16 +66,7 @@ npm install
 npm run dev    # http://localhost:3000
 ```
 
-Live calls also need a separate venv (protobuf conflict — see [`knowledge_base/07-decisions.md`](./knowledge_base/07-decisions.md)):
-
-```bash
-cd backend
-python3 -m venv .venv-voice
-source .venv-voice/bin/activate
-pip install -r requirements-voice.txt
-```
-
-Full setup (Plivo, ngrok, Supabase migration, etc.) → [`SETUP.md`](./SETUP.md) or [`knowledge_base/06-setup.md`](./knowledge_base/06-setup.md).
+For real phone calls you also need a Vapi account, a phone number, and an assistant configured in the dashboard, plus a public HTTPS URL (ngrok or your domain) so Vapi can POST webhooks to `/vapi/webhook`. Full setup → [`SETUP.md`](./SETUP.md) or [`knowledge_base/06-setup.md`](./knowledge_base/06-setup.md).
 
 ---
 
@@ -97,14 +81,11 @@ Full setup (Plivo, ngrok, Supabase migration, etc.) → [`SETUP.md`](./SETUP.md)
 
 ---
 
-## STT options
+## STT / TTS
 
-Both wired up:
+Live-call STT, LLM, and TTS are all configured **inside the Vapi assistant** (dashboard). The dashboard's voice toggle picks between Vapi assistants via `VAPI_ASSISTANT_OVERRIDES` (e.g. one assistant per voice for A/B testing).
 
-- **Deepgram Nova-3 (default live)** — lowest latency, best Indian-English accuracy.
-- **Gemini 2.5 Flash Lite (fallback / batch)** — single-provider stack, cheaper unit cost. Used by `/transcribe` endpoint and as live fallback when Deepgram is unset.
-
-Pick: lowest latency → Deepgram. Single API key → Gemini. Recordings only → Gemini batch.
+The `/transcribe` and `/chat/transcribe` endpoints use Gemini for batch transcription of uploaded audio — unrelated to live calls.
 
 ---
 
@@ -120,7 +101,7 @@ Pick: lowest latency → Deepgram. Single API key → Gemini. Recordings only �
 ├── .cursor/rules/           ← Cursor IDE rules
 ├── knowledge_base/          ← source of truth (markdown + xlsx)
 ├── docs/architecture.drawio ← scalable architecture diagram
-├── backend/                 ← FastAPI + Pipecat
+├── backend/                 ← FastAPI (Vapi REST client + webhook handler)
 ├── frontend/                ← Next.js 14
 ├── supabase/migrations/
 ├── docker-compose.yml

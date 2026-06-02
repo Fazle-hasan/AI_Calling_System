@@ -14,10 +14,8 @@ slowapi>=0.1.9
 supabase>=2.9,<3
 asyncpg>=0.29,<0.31
 
-# Telephony
-plivo>=4.58
-websockets>=13.0
-audioop-lts==0.2.1; python_version >= "3.13"
+# Telephony: Vapi owns the live voice pipeline (STT/LLM/TTS). We call their REST
+# API + receive webhooks via httpx — no provider SDK needed.
 
 # LLM + qualifier + post-call STT (Gemini 2.5 supports audio input natively)
 # Note: google-generativeai is deprecated; using the modern google-genai SDK.
@@ -29,9 +27,11 @@ tenacity>=9.0
 loguru>=0.7
 orjson>=3.10
 
-# CSV + validation
+# CSV / Excel + validation
 pandas>=2.2
 phonenumbers>=8.13
+openpyxl>=3.1   # .xlsx parsing for candidate upload
+xlrd>=2.0       # legacy .xls parsing for candidate upload
 
 # Scheduling
 apscheduler>=3.10,<4

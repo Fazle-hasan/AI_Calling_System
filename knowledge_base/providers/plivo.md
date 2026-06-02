@@ -1,6 +1,8 @@
 # Plivo
 
-## Why
+> **🛑 DEPRECATED (June 2026).** Plivo was removed from the live stack in [Decision 14](../07-decisions.md#decision-14--replace-plivo--pipecat-with-vapi-full-platform-swap). Live calls now run on Vapi — see [`providers/vapi.md`](./vapi.md) instead. This file is kept as historical reference; the content below describes the pre-migration setup and is no longer wired in code.
+
+## Why (historical)
 
 Cheapest reliable telephony for India + native AudioStream WebSocket protocol that pairs perfectly with Pipecat.
 

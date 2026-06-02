@@ -16,9 +16,14 @@
 |---|---|---|---|
 | 1 | **Google AI Studio** (Gemini) | https://aistudio.google.com/app/apikey | API key (free) |
 | 2 | **Supabase** | https://supabase.com | Project URL, service-role key, anon key, DB password |
-| 3 | **Plivo** | https://console.plivo.com | Auth ID, Auth Token; **buy India DID** under Numbers → Phone Numbers |
-| 4 | **Deepgram** | https://console.deepgram.com | API key (comes with $200 free credit) |
-| 5 | **Smallest.ai** | https://waves.smallest.ai | API key + voice ID (e.g. `emily`, `arjun`) |
+| 3 | **Vapi** | https://dashboard.vapi.ai | API key, an Assistant id, a phoneNumberId |
+
+Optional, only if you want the dashboard voice-preview endpoint to work:
+
+| # | Provider | URL | Get |
+|---|---|---|---|
+| – | Deepgram | https://console.deepgram.com | API key |
+| – | Smallest.ai | https://waves.smallest.ai | API key + voice id |
 
 ## 2. Clone & configure
 
@@ -29,20 +34,18 @@ cp .env.example .env
 ```
 
 Tiers:
-- **Tier 1** (Gemini only) → `/transcribe`, qualifier on uploads
+- **Tier 1** (Gemini only) → `/transcribe`, qualifier on uploads, browser chat
 - **Tier 2** (+ Supabase) → CSV uploads + persistence
-- **Tier 3** (+ Plivo + STT + TTS) → real calls
+- **Tier 3** (+ Vapi) → real calls
 
 ## 3. Set up the database
 
-In your Supabase project's SQL editor, paste & run:
+In your Supabase project's SQL editor:
 
-```sql
--- File: supabase/migrations/001_init.sql
--- Creates: candidates, calls, transcripts, lead_qualifications, call_batches, call_batch_items, v_daily_call_stats
-```
+1. Paste & run `supabase/migrations/001_init.sql` (creates all tables).
+2. Paste & run `supabase/migrations/002_plivo_to_vapi.sql` (renames `plivo_call_uuid` → `vapi_call_id`; idempotent — safe on a fresh DB).
 
-Verify in Table Editor that all 6 tables + 1 view exist.
+Verify in Table Editor that all 6 tables + 1 view exist and the `calls` table has a `vapi_call_id` column.
 
 ## 4. Backend setup
 
@@ -53,29 +56,16 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-This installs everything **except** pipecat (split deliberately due to protobuf conflict — see decisions log).
+That's the only venv you need. (The old `.venv-voice` for pipecat is gone — Vapi handles the live pipeline.)
 
-## 5. Voice pipeline venv (required only for live calls)
-
-In a **separate** venv:
-
-```bash
-cd backend
-python3 -m venv .venv-voice
-source .venv-voice/bin/activate
-pip install -r requirements-voice.txt
-```
-
-> Why two venvs? `pipecat-ai` requires `protobuf>=6` but `google-genai` requires `<6`. Splitting also matches our production deployment shape (REST API and voice workers are separate processes).
-
-## 6. Frontend setup
+## 5. Frontend setup
 
 ```bash
 cd frontend
 npm install
 ```
 
-## 7. Run
+## 6. Run
 
 ### Local mode (recommended for dev)
 
@@ -90,6 +80,14 @@ cd frontend
 npm run dev
 ```
 
+Or use the launcher scripts:
+
+```bash
+./start_services.sh    # PIDs → .run/, logs → logs/
+./stop_services.sh
+./restart_services.sh
+```
+
 Open http://localhost:3000.
 
 ### Docker mode
@@ -98,9 +96,9 @@ Open http://localhost:3000.
 docker compose up --build
 ```
 
-## 8. Expose backend to Plivo (for live calls)
+## 7. Expose backend so Vapi can reach our webhook
 
-Plivo needs a public HTTPS URL to send webhooks and open WebSockets. Pick one:
+Vapi needs a public HTTPS URL to POST events to `/vapi/webhook` (status updates, transcripts, end-of-call report).
 
 ### Option A — ngrok
 
@@ -122,39 +120,45 @@ PUBLIC_BACKEND_URL=https://xxxx.ngrok-free.app
 
 Restart the backend.
 
-## 9. Configure Plivo
+## 8. Configure the Vapi assistant
 
-Plivo console → **Voice → Applications → Create new**:
+In the Vapi dashboard:
 
-| Field | Value |
-|---|---|
-| Name | `AI Calling Agent` |
-| Answer URL | `https://<PUBLIC_BACKEND_URL>/plivo/inbound` |
-| Answer Method | `POST` |
-| Hangup URL | `https://<PUBLIC_BACKEND_URL>/plivo/hangup?call_id=unknown` |
-| Hangup Method | `POST` |
+1. **Assistants → New Assistant**.
+2. **Model:** pick (GPT-4o-mini / Gemini / etc.).
+3. **Transcriber:** Deepgram Nova-3 recommended for Indian English.
+4. **Voice:** pick a provider/voice you like. To A/B test, create multiple assistants and map them via `VAPI_ASSISTANT_OVERRIDES`.
+5. **First Message + System Prompt:** drop in the recruiter copy from `backend/src/agent/prompts.py`. Reference variables via `{{candidate_name}}`, `{{company_name}}`, `{{job_title}}`, `{{job_salary_range}}`, `{{recruiter_name}}`, etc. — we send these as `variableValues` on every call.
+6. **Maximum Duration:** match `MAX_CALL_DURATION_SECONDS` in `.env` (default 420s).
+7. **Advanced → Server URL:**
+   - URL: `https://<PUBLIC_BACKEND_URL>/vapi/webhook`
+   - Headers: add `X-Webhook-Secret: <same value as VAPI_WEBHOOK_SECRET in .env>`
+8. Copy the assistant `id` into `VAPI_ASSISTANT_ID`.
 
-Then **Numbers → your DID → Edit** → assign this Application.
+Phone number:
 
-> Outbound calls set their own per-call URLs, so no extra setup.
+1. **Phone Numbers → Buy** or **Import** (BYO Twilio/Telnyx number).
+2. Assign your assistant as the default for inbound.
+3. Copy the `phoneNumberId` into `VAPI_PHONE_NUMBER_ID`.
 
-## 10. Smoke test
+## 9. Smoke test
 
 ```bash
 # Backend health
 curl http://localhost:8000/health
 # {"status":"ok"}
 
-# Test Gemini STT (needs GOOGLE_API_KEY)
+# Test Gemini batch transcribe (needs GOOGLE_API_KEY)
 curl -X POST http://localhost:8000/transcribe -F "file=@somesample.wav"
 
-# Test full flow: upload CSV → call your own number
-# 1. Open http://localhost:3000/upload
-# 2. Drop a 1-row CSV with your phone in E.164 format (+91...)
-# 3. Go to /candidates → pick voice → click "Call"
+# Test full flow:
+# 1. Open http://localhost:3000
+# 2. Talk to a candidate → Phone Call → enter your own number → Call
+# 3. Your phone rings; Vapi assistant greets you.
+# 4. After hangup, /calls/<id> shows transcript + qualification.
 ```
 
-## 11. Deploy to production
+## 10. Deploy to production
 
 ### Recommended VPS
 
@@ -176,12 +180,11 @@ Reverse proxy with **Caddy** for auto-HTTPS:
 ```caddy
 your-domain.com {
     reverse_proxy /api/* localhost:8000
-    reverse_proxy /ws/*  localhost:8000
     reverse_proxy localhost:3000
 }
 ```
 
-Set `PUBLIC_BACKEND_URL=https://your-domain.com` in `.env`.
+Set `PUBLIC_BACKEND_URL=https://your-domain.com` in `.env` and update the Vapi assistant's Server URL.
 
 ## Troubleshooting
 
@@ -189,10 +192,9 @@ Set `PUBLIC_BACKEND_URL=https://your-domain.com` in `.env`.
 |---|---|---|
 | Backend won't start, "missing field" error | `.env` not loading | Ensure file is at project root or `backend/.env`; loader checks 3 paths |
 | `503 Supabase is not configured` | Tier 2 keys missing | Set `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` |
-| Calls connect but no audio | `PUBLIC_BACKEND_URL` not HTTPS | Plivo refuses ws://; must be wss:// |
-| Plivo can't reach our webhooks | ngrok URL wrong / expired | Refresh ngrok and update `.env`; restart backend |
-| Pipecat import error in voice worker | Wrong venv | Activate `.venv-voice`, not `.venv` |
-| Transcripts empty | Deepgram key invalid or out of credit | Check Deepgram dashboard balance |
-| TTS sounds wrong / robotic | Wrong voice ID | Try `emily` first; check Smallest.ai dashboard for valid IDs |
-| Audio choppy on calls | VPS too small | Move to ≥2 vCPU; voice worker is CPU-bound |
-| Import error: `google.generativeai` | Old SDK still imported somewhere | Run `pip uninstall google-generativeai`; we use `google-genai` now |
+| `502 telephony provider error` on call | Vapi keys missing or wrong | Check `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, `VAPI_PHONE_NUMBER_ID` |
+| `403` on /vapi/webhook | Header mismatch | `X-Webhook-Secret` on Vapi side must match `VAPI_WEBHOOK_SECRET` |
+| Vapi can't reach our webhook | ngrok URL wrong / expired | Refresh ngrok, update `.env`, update Vapi assistant Server URL |
+| Transcripts empty | Webhook unreachable, or assistant not configured for transcript events | Check Vapi call log; verify Server URL config |
+| Qualifier never runs | `end-of-call-report` webhook didn't reach us | Re-trigger manually via the "Re-qualify" button on the call detail page |
+| Voice sounds wrong | Vapi assistant voice config | Change in Vapi dashboard, or create a new assistant + map via `VAPI_ASSISTANT_OVERRIDES` |

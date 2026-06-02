@@ -22,12 +22,12 @@
 
 ## Schema
 
-Migration file: `supabase/migrations/001_init.sql`
+Migration files: `supabase/migrations/001_init.sql` (initial), `002_plivo_to_vapi.sql` (Plivo→Vapi column rename, idempotent).
 
 | Table | Purpose |
 |---|---|
 | `candidates` | One row per uploaded candidate. Fields: name, phone, email, current_company, experience_years, expected_ctc, notice_period, location, shift_preference, source, status (`new`/`contacted`/`interested`/`not_interested`/`do_not_call`), tags, voice_preference (`smallest`/`aura`), created_at |
-| `calls` | One row per call attempt. Fields: candidate_id, plivo_call_uuid, direction (`inbound`/`outbound`), status, started_at, ended_at, duration_seconds, recording_url, voice_used, hangup_cause, error_message |
+| `calls` | One row per call attempt. Fields: candidate_id, vapi_call_id (was plivo_call_uuid pre-Decision 14), direction (`inbound`/`outbound`), status, started_at, answered_at, ended_at, duration_seconds, recording_url, voice_provider, hangup_cause, cost_inr, error |
 | `transcripts` | One row per utterance. Fields: call_id, role (`agent`/`candidate`), text, timestamp, confidence |
 | `lead_qualifications` | One row per qualified call. Fields: call_id, candidate_id, is_lead, interest_level, next_action, callback_time, objections, summary, plus extracted fields (experience_years, expected_ctc, notice_period, current_location, shift_preference) |
 | `call_batches` | Bulk-call jobs. Fields: name, total, completed, failed, voice, scheduled_at, status |

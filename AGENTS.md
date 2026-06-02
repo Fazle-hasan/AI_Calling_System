@@ -32,17 +32,16 @@ ai_calling_agent/
 │   └── cost_breakdown.xlsx← 9-sheet cost model
 ├── docs/
 │   └── architecture.drawio← scalable architecture diagram
-├── backend/               ← FastAPI + Pipecat + Loguru
+├── backend/               ← FastAPI + Loguru
 │   ├── src/
 │   │   ├── main.py        ← FastAPI app, lifespan, middleware
 │   │   ├── config.py      ← Settings (pydantic) + validate_keys()
 │   │   ├── db.py          ← Supabase client (lazy, returns 503 if unset)
 │   │   ├── logging_config.py
-│   │   ├── api/           ← REST endpoints (one file per resource)
-│   │   ├── agent/         ← LLM, STT, TTS, qualifier, voice pipeline
-│   │   └── telephony/     ← Plivo client + XML helpers
-│   ├── requirements.txt   ← REST API deps (no pipecat)
-│   ├── requirements-voice.txt ← pipecat (separate venv!)
+│   │   ├── api/           ← REST endpoints (one file per resource — incl. /vapi/webhook)
+│   │   ├── agent/         ← Gemini batch STT + post-call qualifier + prompts
+│   │   └── telephony/     ← Vapi REST client (vapi_client.py)
+│   ├── requirements.txt   ← all backend deps; live voice pipeline runs in Vapi
 │   └── Dockerfile
 ├── frontend/              ← Next.js 14 + Tailwind
 │   ├── app/               ← App-router pages
@@ -76,13 +75,9 @@ uvicorn src.main:app --reload --port 8000
 cd frontend
 npm install
 npm run dev                             # http://localhost:3000
-
-# For LIVE CALLS only — separate venv (protobuf conflict):
-cd backend
-python3 -m venv .venv-voice
-source .venv-voice/bin/activate
-pip install -r requirements-voice.txt
 ```
+
+Live phone calls additionally require a Vapi account (assistant + phone number) and a public HTTPS URL (ngrok in dev) so Vapi can reach `POST /vapi/webhook`.
 
 Full guide: `SETUP.md` and `knowledge_base/06-setup.md`.
 
@@ -107,7 +102,7 @@ Full guide: `SETUP.md` and `knowledge_base/06-setup.md`.
 - Database access: `from . import db` then `db.append_transcript(...)` etc. Never call `supabase()` from a hot path without try/except (it raises 503 if unconfigured).
 - New API endpoints: one resource per file under `backend/src/api/`, register the router in `backend/src/main.py`.
 - Use `pydantic.BaseModel` for request/response bodies (FastAPI auto-validates + auto-OpenAPI).
-- Lazy-import `pipecat` — only inside the function that needs it. The main venv does NOT have pipecat installed.
+- Live voice runs in Vapi (configured via the dashboard). Do NOT reintroduce pipecat, custom μ-law transports, or the live STT/LLM/TTS pipeline files — they were deleted in Decision 14.
 
 ### TypeScript (frontend)
 
@@ -129,11 +124,10 @@ Full guide: `SETUP.md` and `knowledge_base/06-setup.md`.
 
 | Don't | Why |
 |---|---|
-| Replace Gemini with OpenAI / Claude | Cost: Gemini is 5-30× cheaper for our token shape. See `04-costs.md`. |
-| Replace Plivo with Twilio | Cost: Plivo is 33% cheaper in India. |
-| Add a managed voice platform (Vapi, Retell, Bland) | They take a per-minute platform fee that defeats our cost target. |
+| Replace Gemini with OpenAI / Claude in the qualifier | Cost: Gemini is 5-30× cheaper for our token shape. See `04-costs.md`. |
+| Re-introduce Plivo / Pipecat / a custom voice pipeline | Decision 14 explicitly removed them. The live pipeline lives in Vapi. |
 | Add LangChain / LangGraph | Overkill for one prompt. Adds a moving part. |
-| Add `pipecat` to `requirements.txt` | Will break: protobuf<6 vs ≥6 conflict with `google-genai`. Use `requirements-voice.txt`. |
+| Add `pipecat-ai` to `requirements.txt` | Removed in Decision 14. Will reintroduce the protobuf conflict and ~10 files of glue code. |
 | Re-introduce `google-generativeai` (the old SDK) | Deprecated. Use `google-genai`. |
 | Use `gemini-2.0-flash` | Deprecates June 1, 2026. Use `gemini-2.5-flash-lite`. |
 | Skip the `validate_keys()` startup log | Used to detect missing-config issues fast. |
@@ -159,7 +153,7 @@ If you make a non-trivial change, update the relevant file(s):
 
 | Change type | Files to update |
 |---|---|
-| New dependency | `backend/requirements.txt` (or `requirements-voice.txt`) + `knowledge_base/03-tech-stack.md` |
+| New dependency | `backend/requirements.txt` + `knowledge_base/03-tech-stack.md` |
 | New API endpoint | the new file under `api/` + `frontend/lib/api.ts` (if frontend uses it) + `knowledge_base/05-current-state.md` |
 | New env var | `.env.example` + `backend/src/config.py` + relevant `knowledge_base/providers/*.md` |
 | Pricing change | `knowledge_base/04-costs.md` + `knowledge_base/build_cost_excel.py` (constants at top) + regenerate `cost_breakdown.xlsx` |
@@ -170,13 +164,12 @@ If you make a non-trivial change, update the relevant file(s):
 ## Glossary
 
 - **DID** — Direct Inward Dialing number (the phone number candidates see / call back).
-- **AMD** — Answering Machine Detection (Plivo feature; we use it to hang up on voicemail).
-- **VAD** — Voice Activity Detection (Silero, used by Pipecat to know when caller is speaking).
-- **STT** — Speech-to-Text (Deepgram primary, Gemini fallback).
-- **TTS** — Text-to-Speech (Smallest.ai primary, Deepgram Aura fallback).
-- **LLM** — Large Language Model (Gemini 2.5 Flash Lite for both conversation and qualification).
+- **Assistant (Vapi)** — a Vapi-side bundle of system prompt + model + transcriber + voice + first-message that handles one call. Identified by a UUID (`VAPI_ASSISTANT_ID`).
+- **phoneNumberId (Vapi)** — UUID for a Vapi-managed phone number; the `from` side of outbound calls and the inbound entry point.
+- **Server URL (Vapi)** — the HTTPS URL we expose for Vapi to POST events to (`/vapi/webhook`); configured on the assistant.
+- **VAD / barge-in / TTS / STT** — configured *inside* the Vapi assistant. Don't manage these in our code.
+- **LLM (post-call)** — Gemini 2.5 Flash Lite, used only by `agent/qualifier.py` after the call ends.
 - **Qualifier** — the post-call function that turns the transcript into a structured JSON lead record.
-- **Pipecat** — open-source Python voice-pipeline library; orchestrates STT→LLM→TTS in real-time.
 - **BPO** — Business Process Outsourcing (the kind of company doing the hiring).
 - **Lead** — a candidate with `interest_level=high` (hot) or `medium` worth following up.
 

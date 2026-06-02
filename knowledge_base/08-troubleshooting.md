@@ -6,59 +6,53 @@ Quick lookup for "X is broken" situations encountered or anticipated.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `ImportError: cannot import name 'X' from 'pipecat'` | Pipecat API changed in newer version | Pin `pipecat-ai==0.0.108` in `requirements-voice.txt` |
 | `pydantic_settings.exceptions.ValidationError` | Required field missing | Should never happen; all fields default to `""`. If it does, check `config.py` |
 | Server boots but immediately exits | uvicorn workers + reload conflict | Use either `--reload` OR `--workers N`, not both |
-| `ModuleNotFoundError: google.genai` | Old SDK still pinned | Run `pip uninstall google-generativeai && pip install google-genai` |
+| `ModuleNotFoundError: google.genai` | Old SDK still pinned | `pip uninstall google-generativeai && pip install google-genai` |
 | `.env` not loading | Wrong cwd | Confirm `_candidate_env_files()` finds your `.env`; print the path on startup |
+| `ImportError: pipecat` / `plivo` | Stale code referencing the removed pipeline | These modules were deleted in Decision 14; remove or migrate the import |
 
-## Calls don't connect
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| Plivo call hangs up immediately | Webhook URL returns 5xx | Check backend logs; ensure `/plivo/answer` returns valid XML |
-| "Number not in service" message | Plivo DID not assigned to Application | Plivo console → Numbers → DID → Application |
-| Webhook never reached | Local backend not exposed | Run ngrok / cloudflared; update `PUBLIC_BACKEND_URL` |
-| `403 Forbidden` from Plivo on REST call | Wrong Auth ID or Token | Re-check `.env` against Plivo console |
-| Outbound goes to voicemail and bills | AMD not enabled | Add `machine_detection="hangup"` to `place_call` |
-
-## No audio on the call
+## Outbound calls fail
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Silence on candidate side | TTS not configured | Set `SMALLEST_API_KEY` or `DEEPGRAM_API_KEY` |
-| Silence on agent side | STT not configured | Set `DEEPGRAM_API_KEY` |
-| Robotic / wrong language voice | Wrong `SMALLEST_VOICE_ID` | Try `emily` or `arjun` |
-| Choppy audio | VPS undersized | Move to ≥ 2 vCPU; voice work is CPU-bound |
-| WS connection refused | Plivo got `ws://`, needs `wss://` | Set `PUBLIC_BACKEND_URL` to `https://...` |
-| Audio is there but garbled | Sample-rate mismatch | Plivo expects μ-law 8 kHz; check `plivo_transport.py` resampling |
+| `502 telephony provider error` from `/calls/trigger` | Vapi keys missing/wrong | Check `VAPI_API_KEY`, `VAPI_ASSISTANT_ID`, `VAPI_PHONE_NUMBER_ID` in `.env`; backend log will show Vapi's response body |
+| `401` from Vapi | Using the public key by accident | Use the **private** API key from Vapi → Org Settings |
+| `404 phoneNumberId not found` | UUID mismatch / wrong org | Re-copy from Vapi → Phone Numbers → click number → page URL |
+| `404 assistantId not found` | Same | Re-copy from Vapi → Assistants → click assistant |
+| Call places but candidate's phone never rings | Vapi credit exhausted or telephony region restricted | Check Vapi billing + the assistant's allowed regions |
 
-## STT issues
-
-| Symptom | Cause | Fix |
-|---|---|---|
-| Empty transcripts | Deepgram credit exhausted | Check Deepgram console balance |
-| Only first phrase transcribed | WS connection dying | Check Pipecat logs for reconnect events |
-| Wrong words for Indian accents | Wrong Deepgram model | Use `nova-3-general`; for accent-heavy, try `nova-3-conversationalai` (when available) |
-| Transcripts very late | Network latency to Deepgram | If sustained, switch to `enhanced` tier or move VPS closer to AWS us-east |
-
-## TTS issues
+## Webhooks not arriving
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Smallest.ai 401 | API key wrong | Re-copy from waves dashboard |
-| Smallest.ai 429 | Rate limited | Reduce concurrency or upgrade plan |
-| Sentences cut off mid-word | Streaming chunking too aggressive | Adjust chunking logic in `tts_smallest.py` |
-| Latency >300 ms before voice | TTS provider latency | Try `aura-2` fallback to compare |
+| Status / transcript / end-of-call never logged | Vapi can't reach us | Verify `PUBLIC_BACKEND_URL` is HTTPS and matches the Server URL on the Vapi assistant |
+| `403 invalid Vapi webhook signature` in our logs | Header mismatch | Vapi assistant's Server URL headers must include `X-Webhook-Secret: <same as VAPI_WEBHOOK_SECRET>` |
+| Vapi dashboard shows webhook timeouts | Backend slow or down | Tail `logs/backend.log`; webhooks must respond within Vapi's timeout (~10s default) |
+| `column calls.vapi_call_id does not exist` | Migration 002 not applied | Run `supabase/migrations/002_plivo_to_vapi.sql` in the Supabase SQL editor (idempotent) |
+| `column calls.plivo_call_uuid does not exist` | Migration 002 already applied; stale code | Pull latest; the codebase uses `vapi_call_id` now |
+
+## Audio / voice quality issues (handled in Vapi)
+
+Live STT, LLM, TTS, VAD, and barge-in all live inside the Vapi assistant config. Tune them in the Vapi dashboard:
+
+| Symptom | Where to look in Vapi |
+|---|---|
+| Silence / no agent voice | Assistant → Voice — is a provider key configured on the Vapi side? |
+| Empty / wrong transcripts | Assistant → Transcriber — Deepgram Nova-3 English-India recommended for Indian accents |
+| Agent talks over the candidate | Assistant → Advanced → Interruption Threshold / Backchanneling |
+| Long silence before reply | Assistant → Model — try a faster model (e.g. GPT-4o-mini, Gemini Flash) |
+
+Our `/tts/voices` and `/tts/preview` endpoints hit Smallest/Deepgram directly for **dashboard previews only** — they don't drive live calls.
 
 ## Lead qualifier returning garbage
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Always returns `interest_level: medium` | Transcript empty | Check transcripts table; STT might not be writing |
-| JSON parse error | Gemini returned non-JSON | Confirm `response_mime_type="application/json"` and `response_schema` are set |
-| "I cannot help with that" | Safety filter | Reduce Hindi/regional language; ensure prompt doesn't trip safety |
-| Fields missing | Schema field optional | Field is filled only if mentioned in transcript; check transcript content |
+| Always returns `interest_level: medium` | Transcript empty | Check `transcripts` table; if empty, the Vapi `transcript` webhook isn't reaching us |
+| JSON parse error | Gemini returned non-JSON | Confirm `response_mime_type="application/json"` and `response_schema` are set (they are in `qualifier.py`) |
+| "I cannot help with that" | Safety filter tripped | Reduce mixed-language content; ensure prompt doesn't trip safety |
+| Fields missing | Optional field | Field is filled only if mentioned in transcript; check transcript content |
 
 ## Frontend issues
 
@@ -74,19 +68,19 @@ Quick lookup for "X is broken" situations encountered or anticipated.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Monthly bill > ₹15k | Calls running long | Check `MAX_CALL_DURATION_SECONDS`; tune system prompt for shorter responses |
-| Hitting Gemini free-tier limits | RPM limit (60) | Upgrade GCP project to paid; ~$10-20 covers our volume |
-| Plivo bill higher than expected | International calls accidentally placed | Add country whitelist in candidate validation |
-| TTS chars > expected | Agent over-talking | Tune system prompt to be terser; cap response tokens |
-| STT minutes > expected | Long silences with VAD off | Enable Silero VAD properly in Pipecat; cap call duration |
+| Monthly Vapi bill higher than expected | Long calls | Set Maximum Duration on the Vapi assistant + keep `MAX_CALL_DURATION_SECONDS` matched; tune system prompt for shorter responses |
+| Hitting Gemini free-tier limits on qualifier | RPM limit (60) | Upgrade GCP project to paid; ~$10–20 covers our volume |
+| Vapi bills for unreachable / busy numbers | Vapi still pays the carrier for the attempt | Filter `do_not_call` and known-bad numbers before triggering |
 
 ## How to read the logs
 
 ```bash
-# Tail everything
-tail -f backend/logs/app.log
+# Launcher-managed stdout/stderr (uvicorn + npm)
+tail -f logs/backend.log
+tail -f logs/frontend.log
 
-# Errors only
+# Backend app logs (loguru sinks)
+tail -f backend/logs/app.log
 tail -f backend/logs/error.log
 
 # Per-call structured events

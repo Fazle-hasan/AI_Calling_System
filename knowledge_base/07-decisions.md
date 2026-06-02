@@ -14,7 +14,7 @@ Chronological record of every non-obvious decision and the reasoning behind it. 
 
 **Alternatives considered:** Twilio (more expensive), Telnyx (similar price; saved as failover), Exotel (Indian-native but pricier per-minute and lock-in).
 
-**Status:** Plivo chosen. Telnyx documented as future failover.
+**Status:** **SUPERSEDED by Decision 14** (June 2026). Plivo replaced with Vapi as the full voice platform.
 
 ---
 
@@ -32,7 +32,7 @@ Chronological record of every non-obvious decision and the reasoning behind it. 
 - Vapi / Retell / Bland — managed but ₹0.05–0.20/min platform tax = negates our savings.
 - Custom raw-WebSocket code — too much rebuild.
 
-**Status:** Pipecat. Pinned to `0.0.108` (latest 0.0.x at time of decision).
+**Status:** **SUPERSEDED by Decision 14.** Pipecat removed; live pipeline now runs inside Vapi.
 
 ---
 
@@ -51,7 +51,7 @@ Chronological record of every non-obvious decision and the reasoning behind it. 
 - `backend/src/agent/pipeline.py` — pipecat imported lazily inside the function.
 - Server boots cleanly without pipecat installed; only WS handler errors out (with a helpful message).
 
-**Status:** Working. Pipecat venv only needed when actually running calls.
+**Status:** **SUPERSEDED by Decision 14.** Both venvs collapsed back into a single `.venv` once pipecat was removed.
 
 ---
 
@@ -139,7 +139,7 @@ Chronological record of every non-obvious decision and the reasoning behind it. 
 
 **Implementation:** `_build_tts()` and the conditional `if s.deepgram_api_key:` block in `pipeline.py`.
 
-**Status:** Working.
+**Status:** **SUPERSEDED by Decision 14.** Fallback chain now lives inside the Vapi assistant config, not our code.
 
 ---
 
@@ -193,15 +193,60 @@ Chronological record of every non-obvious decision and the reasoning behind it. 
 
 ---
 
+## Decision 14 — Replace Plivo + Pipecat with Vapi (full platform swap)
+
+**When:** June 2026
+**Why we reversed Decisions 1, 2, 3, and 9:**
+
+The original architecture self-orchestrated the voice stack (Plivo telephony → custom `PlivoTransport` over WebSocket → Pipecat → Deepgram STT → Gemini LLM → Smallest TTS) to dodge the per-minute platform fee that managed platforms like Vapi/Retell charge. That bet hit a wall:
+
+- **Maintenance burden disproportionate to call volume.** Custom μ-law transport, VAD tuning, barge-in handling, recording stitching, hangup webhooks — every one a footgun. ~10 files of glue code for what's effectively undifferentiated infra.
+- **The protobuf split (Decision 3) was load-bearing tech debt.** Two venvs, a lazy import, and a separate Docker target just so `pipecat-ai` (needs `protobuf>=6`) and `google-genai` (needs `<6`) could coexist. Every dep upgrade risked breaking the wall.
+- **No live A/B across model/voice/transcriber combos.** Swapping STT or TTS provider meant editing `pipeline.py` and redeploying. Vapi lets us spin up a new assistant with a different stack in 30 seconds.
+- **Cost math changed.** Vapi's platform fee is real (~$0.05/min ≈ ₹4.25/min), but the engineering hours we were spending on the voice pipeline cost more than the platform fee at our volume.
+
+**What we removed:**
+- `backend/src/telephony/plivo_client.py`
+- `backend/src/agent/pipeline.py`, `plivo_transport.py`
+- The `GeminiLiveSTT` class inside `gemini_stt.py` (batch transcribe functions kept — still used by `/transcribe` and `/chat/transcribe`)
+- `backend/requirements-voice.txt` + the `.venv-voice` venv
+- `pipecat-ai`, `plivo`, `audioop-lts`, `websockets` from `requirements.txt`
+- The `WebSocket /ws/plivo/{call_id}` handler in `main.py`
+- The `/plivo/answer`, `/plivo/hangup`, `/plivo/inbound` webhook endpoints
+- HMAC signature verification in `security.py`
+
+**What we added:**
+- `backend/src/telephony/vapi_client.py` — thin httpx wrapper around `POST https://api.vapi.ai/call` and `PATCH /call/:id`
+- A single `POST /vapi/webhook` endpoint in `api/calls.py` that dispatches on `message.type` (`status-update`, `transcript`, `end-of-call-report`, `assistant-request`)
+- `verify_vapi_webhook` in `security.py` — constant-time compare on the shared-secret header (Vapi has no built-in HMAC; the pattern is a custom header configured on the assistant's server URL)
+- Vapi config block in `config.py`: `vapi_api_key`, `vapi_assistant_id`, `vapi_phone_number_id`, `vapi_webhook_secret`, `vapi_api_base`, `vapi_assistant_overrides`
+- Supabase migration `002_plivo_to_vapi.sql` — renames `calls.plivo_call_uuid` to `calls.vapi_call_id` (idempotent)
+
+**What survives unchanged:**
+- Gemini-powered post-call qualifier (`agent/qualifier.py`)
+- Browser chat (`api/chat.py`) — still uses Gemini directly
+- `/transcribe` and `/chat/transcribe` (Gemini batch STT)
+- Candidate / call / lead / analytics / logs endpoints
+- Frontend dashboard — only types and a single copy line changed
+
+**Trade-offs we accepted:**
+- Monthly cost at 4,500 min/month rises from ~₹9,800 to ~₹33,000 (see [`04-costs.md`](./04-costs.md)) — the original ₹15K/month budget needs to be revisited or the volume needs to grow into a Vapi committed-pricing tier.
+- Less per-component control: TTS choice, VAD thresholds, barge-in sensitivity all move into the Vapi dashboard.
+- Vendor concentration: if Vapi has an outage, calls stop. (Mitigation: BYO Twilio/Telnyx number under Vapi means we can swap the transport later without losing the assistant config.)
+
+**Status:** Migrated. Decision 1 (Plivo), Decision 2 (Pipecat), Decision 3 (dual venv), and Decision 9 (fallback chain) marked SUPERSEDED.
+
+---
+
 ## Reverse decisions (things we deliberately did NOT do)
 
 | Did NOT do | Why |
 |---|---|
-| Use OpenAI Realtime API | $0.06/min audio in + $0.24/min audio out — 30× our cost |
+| Use OpenAI Realtime API directly | Vapi can wrap it; going direct forfeits voice/transcriber flexibility |
 | Self-host Whisper / Piper | GPU costs > savings at our volume; ops overhead |
 | Use LangChain | Overkill for one prompt; another moving part |
-| Use Vapi/Retell platform | Per-minute platform fee on top of providers — defeats the cost target |
+| Stay on the self-orchestrated stack | See Decision 14 — engineering time on Pipecat glue exceeded the savings |
 | Use MongoDB | Postgres maps cleanly to our data; better tooling |
 | Build native iOS/Android | Web dashboard sufficient for HR ops |
-| Add Hindi/regional TTS now | English-only requirement; would 2× TTS cost |
-| Use Vercel-hosted backend | Backends with WebSockets need long-lived processes; serverless = wrong tool |
+| Add Hindi/regional TTS now | English-only requirement |
+| Use Vercel-hosted backend | Webhook handler is fine on serverless, but we already package as Docker |

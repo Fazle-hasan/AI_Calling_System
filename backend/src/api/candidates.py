@@ -115,10 +115,13 @@ async def upload_csv(file: UploadFile = File(...)):
     invalid: list[dict[str, Any]] = []
 
     for _, raw in df.iterrows():
-        name = str(raw.get("name") or "").strip()
-        phone = _normalize_phone(str(raw.get("phone") or ""))
-        if not name or not phone:
-            invalid.append({"row": raw.to_dict(), "reason": "missing name or invalid phone"})
+        name_val = raw.get("name")
+        name = "" if pd.isna(name_val) else str(name_val).strip()
+        phone_val = raw.get("phone")
+        phone = _normalize_phone("" if pd.isna(phone_val) else str(phone_val))
+        if not name or name.lower() == "nan" or not phone:
+            row_dict = {k: (None if pd.isna(v) else v) for k, v in raw.to_dict().items()}
+            invalid.append({"row": row_dict, "reason": "missing name or invalid phone"})
             continue
         row: dict[str, Any] = {"name": name, "phone": phone, "status": "new"}
         for col in OPTIONAL_COLS:
