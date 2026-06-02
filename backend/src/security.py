@@ -25,7 +25,7 @@ from loguru import logger
 from .config import get_settings
 
 
-_DEV_SENTINELS = {"", "change-me", "change-this-to-a-random-long-string"}
+_DEV_SENTINELS = {"", "change-me", "change-this-in-prod", "change-this-to-a-random-long-string"}
 
 
 def _api_auth_enabled() -> bool:
