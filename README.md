@@ -1,6 +1,8 @@
 # AI Calling Agent — BPO Hiring
 
-A production-ready AI voice agent for **inbound + outbound hiring calls** in India. Voice pipeline runs on **Vapi**; we own the recruiter logic, candidate database, and dashboard.
+A production-ready AI voice agent for **inbound + outbound hiring calls** in India. The active outbound voice pipeline uses **Twilio Media Streams + Pipecat + Gemini Live**; we own the recruiter logic, candidate database, and dashboard.
+
+> Vapi references and the `vapi_call_id` database field remain as migration residue. See `knowledge_base/07-decisions.md` Decision 15.
 
 ## What it does
 

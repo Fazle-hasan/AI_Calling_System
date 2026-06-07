@@ -22,12 +22,12 @@ from .api import leads as leads_api
 from .api import logs as logs_api
 from .api import transcribe as transcribe_api
 from .api import tts as tts_api
+from .api import twilio_webhooks as twilio_webhooks_api
+from .api import twilio_stream as twilio_stream_api
 from .config import get_settings, validate_keys
 from .logging_config import setup_logging
 
-
 setup_logging()
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -107,6 +107,8 @@ def cache_stats():
 app.include_router(candidates_api.router)
 app.include_router(calls_api.router)
 app.include_router(chat_api.router)
+app.include_router(twilio_webhooks_api.router)
+app.include_router(twilio_stream_api.router)
 app.include_router(leads_api.router)
 app.include_router(logs_api.router)
 app.include_router(transcribe_api.router)

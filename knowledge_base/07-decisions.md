@@ -238,6 +238,32 @@ The original architecture self-orchestrated the voice stack (Plivo telephony →
 
 ---
 
+## Decision 15 - Repair and retain the active Twilio + Gemini Live pipeline
+
+**When:** June 4, 2026
+
+**Why:** The source tree had already diverged from Decision 14 and was placing
+calls through Twilio. Returning to Vapi would require another provider migration,
+while the immediate request was to repair the Twilio call that rang and failed.
+
+**Active live-call architecture:**
+- Twilio places outbound calls and opens a bidirectional Media Stream.
+- Pipecat converts Twilio mu-law audio and connects it to Gemini Live native audio.
+- `GEMINI_LIVE_MODEL` is separate from `GEMINI_MODEL`; the latter remains for
+  browser chat, batch transcription, and post-call qualification.
+- Smallest.ai remains preview-only because using it live would also require a
+  separate streaming STT and text-LLM pipeline.
+
+**Operational requirement:** `PUBLIC_BACKEND_URL` must remain publicly reachable.
+The Windows launcher starts the configured ngrok domain automatically.
+
+**Known migration residue:** the provider call ID column remains named
+`vapi_call_id`, and several older Vapi documents still need a full rewrite.
+
+**Status:** Active.
+
+---
+
 ## Reverse decisions (things we deliberately did NOT do)
 
 | Did NOT do | Why |

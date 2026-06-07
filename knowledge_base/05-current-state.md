@@ -1,5 +1,10 @@
 # Current Implementation State
 
+> **Active implementation correction, June 4, 2026:** live calls currently use
+> **Twilio Media Streams + Pipecat + Gemini Live**, not Vapi. Vapi configuration
+> and database naming remain as migration residue. Smallest.ai is used only by
+> `/tts/preview`, not live calls. See Decision 15.
+
 > Snapshot as of June 2, 2026 — after the Plivo→Vapi migration (Decision 14).
 
 ## What's wired and works

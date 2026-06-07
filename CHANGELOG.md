@@ -4,6 +4,16 @@ All notable changes to this project are tracked here. Format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Fixed
+- Repaired the active Twilio Media Streams + Pipecat + Gemini Live call path: use a Live-capable model, enable audio input, initialize the serializer with the real stream SID, trigger a supported opening frame, persist transcripts, and enforce the duration cap.
+- Added Twilio status and recording callbacks.
+- Windows launcher now starts the configured ngrok tunnel automatically.
+- Prevented third-party HTTP debug logging from writing authorization headers to local logs.
+
+### Changed
+- Added `GEMINI_LIVE_MODEL` and `GEMINI_LIVE_VOICE`; `GEMINI_MODEL` remains the batch/chat/qualifier model.
+- Restored and pinned `pipecat-ai[google,websocket]` for the active custom Twilio voice pipeline.
+
 ## [1.0.0] — 2026-06-02
 
 ### Changed (BREAKING)

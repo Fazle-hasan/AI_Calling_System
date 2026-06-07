@@ -1,5 +1,9 @@
 # Knowledge Base
 
+> **Active implementation correction, June 4, 2026:** outbound live calls use
+> Twilio Media Streams + Pipecat + Gemini Live. Read Decision 15 before relying
+> on older Vapi-specific sections.
+
 This folder is the **single source of truth** for the AI Calling Agent project. It contains every decision made, every provider chosen, and the rationale behind them.
 
 If memory is lost (AI session reset, new team member, you returning after months), start here.

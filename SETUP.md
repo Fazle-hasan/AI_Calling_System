@@ -1,5 +1,9 @@
 # Step-by-step Setup Guide
 
+> **Active implementation correction, June 4, 2026:** real outbound calls use
+> Twilio Media Streams + Pipecat + Gemini Live. The Vapi setup sections below
+> are retained as migration history and still need a full rewrite.
+
 This walks you through getting the AI calling agent running end-to-end: accounts, keys, database, local run, and wiring Vapi to your webhook.
 
 ---

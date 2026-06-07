@@ -1,5 +1,9 @@
 # Tech Stack
 
+> **Active implementation correction, June 4, 2026:** outbound live calls use
+> Twilio Media Streams + Pipecat + Gemini Live native audio. Vapi sections below
+> describe the previous intended migration. See Decision 15.
+
 Every technology used and the reason it was chosen over alternatives.
 
 ## Voice pipeline — Vapi (bundled platform)

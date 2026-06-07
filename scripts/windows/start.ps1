@@ -59,7 +59,7 @@ function Start-Backend {
     Start-Sleep -Seconds 4
 
     try {
-        $r = Invoke-WebRequest "http://localhost:$BackendPort/health" -TimeoutSec 3 -ErrorAction Stop
+        $r = Invoke-WebRequest "http://localhost:$BackendPort/health" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
         Write-Host "[backend] health OK ($($r.StatusCode))" -ForegroundColor Green
     } catch {
         Write-Host "[backend] not yet responding - check $LogFile" -ForegroundColor Yellow
@@ -96,7 +96,7 @@ function Start-Frontend {
     Start-Sleep -Seconds 8
 
     try {
-        $r = Invoke-WebRequest "http://localhost:$FrontendPort" -TimeoutSec 5 -ErrorAction Stop
+        $r = Invoke-WebRequest "http://localhost:$FrontendPort" -UseBasicParsing -TimeoutSec 5 -ErrorAction Stop
         Write-Host "[frontend] responding OK ($($r.StatusCode))" -ForegroundColor Green
     } catch {
         Write-Host "[frontend] still compiling - check $LogFile" -ForegroundColor Yellow

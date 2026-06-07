@@ -1,4 +1,4 @@
-"""Authentication + webhook verification helpers.
+"""Authentication helpers.
 
 Two distinct mechanisms:
 
@@ -8,11 +8,9 @@ Two distinct mechanisms:
     "change-me" — that keeps local dev frictionless while making it impossible
     to run a production deploy without the operator changing the secret.
 
-  • `verify_vapi_webhook` — guards the Vapi webhook endpoint. Vapi has no
-    built-in HMAC signature scheme; the recommended pattern is to configure a
-    custom header on the assistant's `server.headers` config (e.g.
-    `X-Webhook-Secret: <random-long-string>`) and verify it server-side via
-    constant-time compare. Skipped when VAPI_WEBHOOK_SECRET is unset (dev mode).
+  • `verify_twilio_request` — (future) Twilio request signature verification.
+    Currently not enforced; Twilio webhooks rely on obscurity of the ngrok URL
+    plus the call_id parameter matching a real DB row.
 """
 
 from __future__ import annotations
@@ -62,20 +60,3 @@ async def require_api_key(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-
-async def verify_vapi_webhook(
-    x_webhook_secret: str | None = Header(default=None, alias="X-Webhook-Secret"),
-) -> None:
-    """Reject Vapi webhook requests that don't carry the configured shared secret.
-
-    Configure on the Vapi side under Assistant → Advanced → Server URL → Headers:
-        X-Webhook-Secret: <same value as VAPI_WEBHOOK_SECRET>
-
-    Skipped when VAPI_WEBHOOK_SECRET is empty (dev mode).
-    """
-    expected = get_settings().vapi_webhook_secret
-    if not expected:
-        return
-    if not x_webhook_secret or not compare_digest(x_webhook_secret, expected):
-        logger.warning("[vapi-verify] missing or invalid X-Webhook-Secret header")
-        raise HTTPException(status_code=403, detail="invalid Vapi webhook signature")

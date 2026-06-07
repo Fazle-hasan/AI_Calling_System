@@ -6,6 +6,11 @@
 
 This is an **AI voice agent for BPO hiring calls in India**. It calls candidates from an HR-uploaded CSV, holds a natural English conversation in real-time over the phone, classifies them as interested/not-interested, and stores everything in Postgres for HR review on a web dashboard. Budget target: **₹15,000/month**. Verified actual cost: **~₹9,876/month** at 1,500 calls × 3 min.
 
+> **Active implementation override, June 4, 2026:** live calls currently use
+> **Twilio Media Streams + Pipecat + Gemini Live native audio**. Smallest.ai is
+> preview-only. Vapi references and the `vapi_call_id` database name are migration
+> residue; see Decision 15.
+
 ## Repo map
 
 ```
@@ -102,7 +107,7 @@ Full guide: `SETUP.md` and `knowledge_base/06-setup.md`.
 - Database access: `from . import db` then `db.append_transcript(...)` etc. Never call `supabase()` from a hot path without try/except (it raises 503 if unconfigured).
 - New API endpoints: one resource per file under `backend/src/api/`, register the router in `backend/src/main.py`.
 - Use `pydantic.BaseModel` for request/response bodies (FastAPI auto-validates + auto-OpenAPI).
-- Live voice runs in Vapi (configured via the dashboard). Do NOT reintroduce pipecat, custom μ-law transports, or the live STT/LLM/TTS pipeline files — they were deleted in Decision 14.
+- Live voice currently runs through Twilio Media Streams + Pipecat + Gemini Live. Keep Pipecat imports lazy and use `GEMINI_LIVE_MODEL`, not the batch `GEMINI_MODEL`.
 
 ### TypeScript (frontend)
 
@@ -125,7 +130,7 @@ Full guide: `SETUP.md` and `knowledge_base/06-setup.md`.
 | Don't | Why |
 |---|---|
 | Replace Gemini with OpenAI / Claude in the qualifier | Cost: Gemini is 5-30× cheaper for our token shape. See `04-costs.md`. |
-| Re-introduce Plivo / Pipecat / a custom voice pipeline | Decision 14 explicitly removed them. The live pipeline lives in Vapi. |
+| Switch the live-call provider again | The active Twilio + Gemini Live path is recorded in Decision 15; another provider migration requires an explicit request. |
 | Add LangChain / LangGraph | Overkill for one prompt. Adds a moving part. |
 | Add `pipecat-ai` to `requirements.txt` | Removed in Decision 14. Will reintroduce the protobuf conflict and ~10 files of glue code. |
 | Re-introduce `google-generativeai` (the old SDK) | Deprecated. Use `google-genai`. |

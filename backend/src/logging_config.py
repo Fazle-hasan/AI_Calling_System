@@ -127,11 +127,15 @@ def setup_logging(level: str = "INFO") -> None:
     )
 
     # Forward stdlib loggers into loguru so uvicorn/fastapi/httpx logs land in the same files
-    logging.basicConfig(handlers=[_InterceptHandler()], level=0, force=True)
+    # DEBUG logs from httpcore/hpack include raw request headers and can expose
+    # provider credentials. Keep third-party logging at INFO or above.
+    logging.basicConfig(handlers=[_InterceptHandler()], level=logging.INFO, force=True)
     for noisy in ("uvicorn", "uvicorn.error", "uvicorn.access", "fastapi", "httpx", "websockets"):
         lg = logging.getLogger(noisy)
         lg.handlers = [_InterceptHandler()]
         lg.propagate = False
+    for sensitive in ("httpcore", "hpack"):
+        logging.getLogger(sensitive).setLevel(logging.WARNING)
 
     logger.info(f"Logging initialised. Files: {LOG_DIR}")
 

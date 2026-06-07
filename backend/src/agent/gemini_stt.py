@@ -1,8 +1,8 @@
 """Gemini-based batch speech-to-text.
 
 Used by the /transcribe endpoint and the browser-chat /chat/transcribe endpoint.
-Live-call STT is handled inside Vapi (configured per-assistant in the Vapi
-dashboard) — this module is for offline / one-shot transcription only.
+Live-call STT is handled by Deepgram (via Pipecat pipeline in stt_deepgram.py)
+— this module is for offline / one-shot transcription only.
 
 Pricing (Apr 2026, gemini-2.5-flash-lite):
   ~$0.10/M input tokens, ~$0.40/M output tokens.

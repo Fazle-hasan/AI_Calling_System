@@ -705,9 +705,9 @@ def main():
     out = Path(__file__).parent / "cost_breakdown.xlsx"
     wb.save(out)
     print(f"Wrote {out}")
-    print(f"Per minute: ₹{per_minute_total:.4f}")
-    print(f"Per 3-min call: ₹{per_call_total:.2f}")
-    print(f"Per month: ₹{per_month_total:,.0f}")
+    print(f"Per minute: Rs. {per_minute_total:.4f}")
+    print(f"Per 3-min call: Rs. {per_call_total:.2f}")
+    print(f"Per month: Rs. {per_month_total:,.0f}")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,11 @@
 # Troubleshooting
 
+> **Active live-call path, June 4, 2026:** Twilio Media Streams + Pipecat +
+> Gemini Live. If a phone rings and then errors, first verify that
+> `PUBLIC_BACKEND_URL` is reachable and `/twilio/outbound` appears in backend
+> logs. On Windows, `start_windows.ps1` now starts the configured ngrok tunnel.
+> Live audio requires `GEMINI_LIVE_MODEL=gemini-2.5-flash-native-audio-preview-12-2025`.
+
 Quick lookup for "X is broken" situations encountered or anticipated.
 
 ## Backend won't start

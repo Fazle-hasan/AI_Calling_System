@@ -40,17 +40,21 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     database_url: str = ""
 
-    # Vapi (telephony + STT/LLM/TTS pipeline are all owned by Vapi)
+    # Vapi credentials kept in config for migration residue / future re-use.
+    # Active telephony now runs via Twilio (Decision 15).
     vapi_api_key: str = ""
     vapi_assistant_id: str = ""
     vapi_phone_number_id: str = ""
     vapi_webhook_secret: str = ""
     vapi_api_base: str = "https://api.vapi.ai"
-    # Optional per-call assistant override map, e.g. {"smallest": "asst_a", "deepgram": "asst_b"}.
-    # If empty, every call uses vapi_assistant_id.
     vapi_assistant_overrides: dict[str, str] = Field(default_factory=dict)
 
-    # Deepgram (only for the dashboard voice preview endpoint — not live calls)
+    # Twilio (active Custom Voice Pipeline)
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_phone_number: str = ""
+
+    # Deepgram (real-time STT for live calls)
     deepgram_api_key: str = ""
 
     # Gemini (LLM + STT + post-call qualifier).
@@ -58,8 +62,10 @@ class Settings(BaseSettings):
     # native audio support, drop-in replacement (2.0-flash deprecated June 1, 2026).
     google_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash-lite"
+    gemini_live_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"
+    gemini_live_voice: str = "Puck"
 
-    # Smallest.ai
+    # Smallest.ai (TTS for live calls)
     smallest_api_key: str = ""
     smallest_voice_id: str = "emily"
     smallest_model: str = "lightning"
@@ -103,7 +109,7 @@ def validate_keys() -> dict[str, bool]:
     s = get_settings()
     checks = {
         "supabase": bool(s.supabase_url and s.supabase_service_role_key),
-        "vapi": bool(s.vapi_api_key and s.vapi_assistant_id and s.vapi_phone_number_id),
+        "twilio": bool(s.twilio_account_sid and s.twilio_auth_token and s.twilio_phone_number),
         "deepgram": bool(s.deepgram_api_key),
         "gemini": bool(s.google_api_key),
         "smallest": bool(s.smallest_api_key),
