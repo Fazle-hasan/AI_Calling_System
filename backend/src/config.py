@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     # Smallest.ai (TTS for live calls)
     smallest_api_key: str = ""
     smallest_voice_id: str = "emily"
-    smallest_model: str = "lightning"
+    smallest_model: str = "lightning_v3.1_pro"
 
     # Agent behaviour
     default_voice_provider: Literal["smallest", "deepgram"] = "smallest"

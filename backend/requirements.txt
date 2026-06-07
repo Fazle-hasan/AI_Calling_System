@@ -17,7 +17,8 @@ asyncpg>=0.29,<0.31
 # Telephony + WebSockets for custom voice pipeline
 twilio>=9.0
 websockets>=12.0
-pipecat-ai[google,websocket]>=1.3,<1.4
+pipecat-ai[google,deepgram,websocket,silero]>=1.3,<1.4
+deepgram-sdk>=3.0               # Pipecat's built-in Deepgram STT service dependency
 
 # LLM + qualifier + post-call STT (Gemini 2.5 supports audio input natively)
 # Note: google-generativeai is deprecated; using the modern google-genai SDK.
