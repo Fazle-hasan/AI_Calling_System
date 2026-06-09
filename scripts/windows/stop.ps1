@@ -58,12 +58,12 @@ $port8000Pids = (
 
 if ($port8000Pids) {
     Write-Host "[cleanup] Killing processes still on port 8000: $($port8000Pids -join ', ')" -ForegroundColor Yellow
-    foreach ($pid in $port8000Pids) {
+    foreach ($p in $port8000Pids) {
         try {
-            Stop-Process -Id ([int]$pid) -Force -ErrorAction Stop
-            Write-Host "[cleanup]   killed PID $pid" -ForegroundColor Green
+            Stop-Process -Id ([int]$p) -Force -ErrorAction Stop
+            Write-Host "[cleanup]   killed PID $p" -ForegroundColor Green
         } catch {
-            Write-Host "[cleanup]   PID $pid already gone" -ForegroundColor DarkGray
+            Write-Host "[cleanup]   PID $p already gone" -ForegroundColor DarkGray
         }
     }
 } else {
