@@ -56,7 +56,13 @@ class SmallestTTSService(TTSService):
         sample_rate: int = 24000,
         **kwargs,
     ) -> None:
-        super().__init__(sample_rate=sample_rate, **kwargs)
+        super().__init__(
+            sample_rate=sample_rate, 
+            model=model, 
+            voice=voice_id, 
+            language="en", 
+            **kwargs
+        )
         self._api_key = api_key
         self._voice_id = voice_id
         self._model = model
@@ -65,7 +71,8 @@ class SmallestTTSService(TTSService):
     def can_generate_metrics(self) -> bool:
         return True
 
-    async def run_tts(self, text: str) -> AsyncGenerator[Frame, None]:
+    async def run_tts(self, *args, **kwargs) -> AsyncGenerator[Frame, None]:
+        text = args[0] if len(args) > 0 else kwargs.get("text", "")
         if not text or not text.strip():
             return
 

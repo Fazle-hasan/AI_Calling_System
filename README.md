@@ -55,14 +55,19 @@ If you change a provider, model, dependency, schema, or env var, update the rele
 cp .env.example .env
 # Edit .env — Tier 1 (just GOOGLE_API_KEY) is enough for partial dry-run
 
-# 2. Backend
+# 2. Backend (Terminal 1)
 cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn src.main:app --reload --port 8000
+python -m venv .venv
 
-# 3. Frontend (new terminal)
+# On Mac/Linux:
+source .venv/bin/activate
+# On Windows:
+# .\.venv\Scripts\activate
+
+pip install -r requirements.txt
+python -m uvicorn src.main:app --reload --port 8000
+
+# 3. Frontend (Terminal 2)
 cd frontend
 npm install
 npm run dev    # http://localhost:3000
