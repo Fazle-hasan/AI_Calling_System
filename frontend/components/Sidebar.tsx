@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Phone, PhoneCall, Sparkles, Upload, ScrollText } from "lucide-react";
+import { LayoutDashboard, Users, Phone, PhoneCall, Sparkles, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const nav = [
@@ -12,7 +12,6 @@ const nav = [
   { href: "/calls", label: "Call History", icon: Phone },
   { href: "/leads", label: "Leads", icon: Sparkles },
   { href: "/upload", label: "Upload", icon: Upload },
-  { href: "/logs", label: "Logs", icon: ScrollText },
 ];
 
 export function Sidebar() {

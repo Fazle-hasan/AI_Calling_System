@@ -20,8 +20,7 @@ def place_call(
 ) -> dict[str, Any]:
     """Initiate an outbound call via Twilio.
 
-    Returns the Twilio Call SID as ``id`` for compatibility with our database
-    schema which expects a vapi_call_id (we will just store the Twilio SID there).
+    Returns the Twilio Call SID as ``id`` for storage in the database.
     """
     s = get_settings()
     if not s.twilio_account_sid or not s.twilio_auth_token or not s.twilio_phone_number:
@@ -64,7 +63,7 @@ def place_call(
             time_limit=s.max_call_duration_seconds,
         )
         logger.info(f"[twilio] placed call to {to_number}, sid: {call.sid}")
-        # Return format matching what calls.py expects from Vapi
+        # Return format matching what calls.py expects
         return {"id": call.sid}
     except Exception as exc:
         logger.exception(f"[twilio] failed to place call to {to_number}")

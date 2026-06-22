@@ -152,12 +152,13 @@ def get_call(call_id: str) -> dict[str, Any] | None:
     return row
 
 
-def get_call_by_vapi_id(vapi_call_id: str) -> dict[str, Any] | None:
+def get_call_by_provider_id(provider_call_id: str) -> dict[str, Any] | None:
+    """Look up a call row by the telephony provider's call SID (stored in vapi_call_id column)."""
     res = (
         supabase()
         .table("calls")
         .select("*")
-        .eq("vapi_call_id", vapi_call_id)
+        .eq("vapi_call_id", provider_call_id)
         .limit(1)
         .execute()
     )

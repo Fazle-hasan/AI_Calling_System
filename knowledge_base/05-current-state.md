@@ -1,11 +1,10 @@
 # Current Implementation State
 
-> **Active implementation correction, June 4, 2026:** live calls currently use
-> **Twilio Media Streams + Pipecat + Gemini Live**, not Vapi. Vapi configuration
-> and database naming remain as migration residue. Smallest.ai is used only by
-> `/tts/preview`, not live calls. See Decision 15.
+> **Active implementation, June 21, 2026:** live calls use
+> **Twilio Media Streams + Pipecat + Gemini Live native audio**.
+> Smallest.ai is preview-only (dashboard TTS preview).
 
-> Snapshot as of June 2, 2026 — after the Plivo→Vapi migration (Decision 14).
+> Snapshot as of June 21, 2026 — after the Vapi→Twilio migration (Decision 15).
 
 ## What's wired and works
 
@@ -20,10 +19,10 @@
 | Supabase client (lazy, returns 503 if unconfigured) | ✅ | `src/db.py` |
 | Candidates CRUD + CSV/XLSX upload (libphonenumber validation) | ✅ | `src/api/candidates.py` |
 | Outbound call trigger (POST /calls/trigger, /calls/quick, /calls/batch) | ✅ | `src/api/calls.py` |
-| Vapi webhook handler (POST /vapi/webhook) | ✅ | `src/api/calls.py` |
-| `verify_vapi_webhook` shared-secret check | ✅ | `src/security.py` |
+| Twilio webhook handlers (POST /twilio/outbound, /twilio/status, /twilio/recording) | ✅ | `src/api/twilio_webhooks.py` |
+| Twilio Media Streams WebSocket (/twilio/media/stream/{call_id}) | ✅ | `src/api/twilio_stream.py` |
+| Twilio REST client (place_call, hangup) | ✅ | `src/telephony/twilio_client.py` |
 | `require_api_key` auth dependency | ✅ | `src/security.py` |
-| Vapi REST client (place_call, hangup) | ✅ | `src/telephony/vapi_client.py` |
 | Lead listing + dashboard analytics | ✅ | `src/api/leads.py` |
 | Logs API (tail/grep/by-call) | ✅ | `src/api/logs.py` |
 | `/transcribe` endpoint (Gemini batch STT) | ✅ | `src/api/transcribe.py` |
@@ -35,14 +34,14 @@
 | Gemini batch STT helper | ✅ | `src/agent/gemini_stt.py::transcribe_*` |
 | System prompt + opening lines | ✅ | `src/agent/prompts.py` |
 
-### Vapi side (configured in dashboard, not in our repo)
+### Twilio side (configured in Twilio Console)
 
 | Item | Status | Where |
 |---|:---:|---|
-| Assistant (system prompt, model, transcriber, voice) | ⚙️ Configure in Vapi dashboard | `VAPI_ASSISTANT_ID` |
-| Phone number (DID) | ⚙️ Buy/import in Vapi dashboard | `VAPI_PHONE_NUMBER_ID` |
-| Server URL → our `/vapi/webhook` | ⚙️ Set on assistant Advanced → Server URL | with `X-Webhook-Secret` header |
-| VAD / barge-in / interruption / recording | ⚙️ Built-in, configured on assistant | — |
+| Phone number (DID) | ⚙️ Buy in Twilio Console | `TWILIO_PHONE_NUMBER` |
+| Account SID + Auth Token | ⚙️ From Twilio Console settings | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` |
+| Webhook URLs | ⚙️ Set via `PUBLIC_BACKEND_URL` (auto-constructed) | `/twilio/outbound`, `/twilio/status`, `/twilio/recording` |
+| Media Streams (real-time audio) | ⚙️ Initiated by TwiML `<Connect><Stream>` | WebSocket at `/twilio/media/stream/{call_id}` |
 
 ### Frontend (Next.js 14)
 
@@ -58,7 +57,7 @@
 | Logs viewer (live tail, grep, structured calls table) | ✅ | `app/logs/page.tsx` |
 | Talk page: phone call + browser chat | ✅ | `app/call/page.tsx` |
 | Sidebar navigation (lucide icons) | ✅ | `components/Sidebar.tsx` |
-| Voice toggle (label maps to Vapi assistant override) | ✅ | `components/VoiceToggle.tsx` |
+| Voice toggle (label maps to voice provider) | ✅ | `components/VoiceToggle.tsx` |
 | Dark theme + glassmorphism cards | ✅ | `app/globals.css` |
 | Auto-refresh on dashboards (every 2–15 sec) | ✅ | `@tanstack/react-query` |
 
@@ -92,26 +91,22 @@ Backend app logs at `backend/logs/{app,error,calls}.{log,jsonl}`; launcher scrip
 | DNCR / TRAI DND check before dial | Compliance; not implemented |
 | Scheduled batch calls (APScheduler) | `apscheduler` is in requirements; no scheduler module wired |
 | Auth on the dashboard | TODO before any production use |
-| Recording fetch / re-host | Today the `recording_url` is whatever Vapi/its TTS provider returns |
+| Recording fetch / re-host | Today the `recording_url` is whatever Twilio returns |
 
 ## What's documented but optional
 
 | Item | When to add |
 |---|---|
-| Multiple Vapi assistants for voice A/B | When ready to compare voices/transcribers — map via `VAPI_ASSISTANT_OVERRIDES` |
 | pgvector RAG for company FAQ | When agent needs to answer arbitrary questions |
-| BYO Twilio/Telnyx under Vapi | If we need direct telephony cost control |
 | Sentry / Prometheus / Loki | Before production |
 
 ## Outstanding TODOs (priority-ranked)
 
-1. **Get the keys.** Vapi (api key, assistant id, phone number id), Supabase, Gemini.
+1. **Get the keys.** Twilio (Account SID, Auth Token, phone number), Supabase, Gemini.
 2. **Run Supabase migrations.** `001_init.sql` for fresh DBs; `002_plivo_to_vapi.sql` for upgrades (idempotent — safe on both).
-3. **Configure the Vapi assistant.** System prompt with `{{candidate_name}}`/`{{company_name}}`/etc. variables, transcriber, voice, server URL.
-4. **Set up ngrok or Cloudflare Tunnel** so Vapi can reach `/vapi/webhook` from the public internet.
-5. **First end-to-end test call** to your own phone.
-6. **Generate `VAPI_WEBHOOK_SECRET`** and add `X-Webhook-Secret` to the assistant's Server URL headers (before going to production).
-7. **Add auth on the dashboard** (Supabase Auth or simple API-key middleware) — required before production.
+3. **Set up ngrok or Cloudflare Tunnel** so Twilio can reach your backend from the public internet.
+4. **First end-to-end test call** to your own phone.
+5. **Add auth on the dashboard** (Supabase Auth or simple API-key middleware) — required before production.
 
 ## Known issues / gotchas
 
@@ -120,8 +115,7 @@ Backend app logs at `backend/logs/{app,error,calls}.{log,jsonl}`; launcher scrip
 | `gemini-2.0-flash` deprecates June 1, 2026 | env, config | Default switched to `gemini-2.5-flash-lite` |
 | `google-generativeai` package itself deprecated | qualifier, gemini_stt | Migrated to modern `google-genai` SDK |
 | Frontend Next.js 14.2.18 has security advisory | frontend/package.json | Upgrade to latest 14.x or move to 15 (planned) |
-| Vapi cost model differs from the old self-orchestrated stack | `knowledge_base/04-costs.md` | Cost xlsx needs to be rebuilt; markdown has new indicative numbers |
-| INR conversion in `end-of-call-report` uses a hard-coded ₹84/USD | `api/calls.py::_handle_end_of_call` | Update or move to a live FX lookup if precision matters |
+| DB column `vapi_call_id` stores Twilio Call SID | `db.py`, schema | Legacy column name; code uses `get_call_by_provider_id` wrapper |
 
 ## Verified ports
 

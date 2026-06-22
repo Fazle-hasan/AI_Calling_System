@@ -84,15 +84,17 @@ async def twilio_status(
     
     db_status = status_map.get(call_status, call_status)
 
-    row = db.get_call(call_id) if call_id else db.get_call_by_vapi_id(twilio_call_sid)
+    row = db.get_call(call_id) if call_id else db.get_call_by_provider_id(twilio_call_sid)
     if not row:
         logger.warning(f"[twilio-webhook] status update for unknown CallSid: {twilio_call_sid}")
         return {"received": True}
 
     call_id = row["id"]
+    candidate_id = row.get("candidate_id")
     patch: dict[str, Any] = {"status": db_status}
 
-    if db_status == "completed" or db_status == "failed" or db_status == "busy" or db_status == "no_answer":
+    terminal_statuses = {"completed", "failed", "busy", "no_answer"}
+    if db_status in terminal_statuses:
         patch["ended_at"] = datetime.utcnow().isoformat()
         if call_duration:
             try:
@@ -103,6 +105,18 @@ async def twilio_status(
             patch["recording_url"] = recording_url
 
     db.update_call(call_id, patch)
+
+    # Reset candidate status from 'calling' → 'called' when the call ends.
+    # Without this, the candidate is stuck in 'calling' forever and cannot be
+    # called again (trigger_call blocks on certain statuses, and the stale
+    # cached status causes the next quick_call to fail).
+    if candidate_id and db_status in terminal_statuses:
+        try:
+            db.update_candidate(candidate_id, {"status": "called"})
+        except Exception:
+            logger.exception(
+                f"[twilio-webhook] failed to reset candidate {candidate_id} status to 'called'"
+            )
 
     log_call_event(
         "twilio call status update",
@@ -129,7 +143,7 @@ async def twilio_recording(request: Request, call_id: str | None = None):
     recording_url = str(form_data.get("RecordingUrl", ""))
     recording_duration = str(form_data.get("RecordingDuration", ""))
 
-    row = db.get_call(call_id) if call_id else db.get_call_by_vapi_id(twilio_call_sid)
+    row = db.get_call(call_id) if call_id else db.get_call_by_provider_id(twilio_call_sid)
     if not row:
         logger.warning(f"[twilio-webhook] recording for unknown CallSid: {twilio_call_sid}")
         return {"received": True}

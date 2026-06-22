@@ -23,7 +23,7 @@ export type Candidate = {
 export type Call = {
   id: string;
   candidate_id: string | null;
-  vapi_call_id?: string | null;
+  provider_call_id?: string | null;
   direction: "outbound" | "inbound";
   from_number?: string | null;
   to_number?: string | null;
@@ -114,7 +114,7 @@ export const endpoints = {
         .then((r) => r.data),
     quick: (name: string, phone: string, voice_provider?: "smallest" | "deepgram") =>
       api
-        .post<{ call_id: string; candidate_id: string; vapi_call_id?: string }>(
+        .post<{ call_id: string; candidate_id: string; provider_call_id?: string }>(
           "/calls/quick",
           { name, phone, voice_provider }
         )

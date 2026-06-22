@@ -40,22 +40,16 @@ class Settings(BaseSettings):
     supabase_anon_key: str = ""
     database_url: str = ""
 
-    # Vapi credentials kept in config for migration residue / future re-use.
-    # Active telephony now runs via Twilio (Decision 15).
-    vapi_api_key: str = ""
-    vapi_assistant_id: str = ""
-    vapi_phone_number_id: str = ""
-    vapi_webhook_secret: str = ""
-    vapi_api_base: str = "https://api.vapi.ai"
-    vapi_assistant_overrides: dict[str, str] = Field(default_factory=dict)
-
-    # Twilio (active Custom Voice Pipeline)
+    # Twilio (active telephony provider)
     twilio_account_sid: str = ""
     twilio_auth_token: str = ""
     twilio_phone_number: str = ""
 
     # Deepgram (real-time STT for live calls)
     deepgram_api_key: str = ""
+
+    # LLM Provider Toggle
+    llm_provider: Literal["gemini", "groq"] = "gemini"
 
     # Gemini (LLM + STT + post-call qualifier).
     # gemini-2.5-flash-lite is the recommended default: same price as old 2.0-flash,
@@ -64,6 +58,10 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash-lite"
     gemini_live_model: str = "gemini-2.5-flash-native-audio-preview-12-2025"
     gemini_live_voice: str = "Puck"
+
+    # Groq (LLM Alternative)
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
 
     # Smallest.ai (TTS for live calls)
     smallest_api_key: str = ""
@@ -111,7 +109,7 @@ def validate_keys() -> dict[str, bool]:
         "supabase": bool(s.supabase_url and s.supabase_service_role_key),
         "twilio": bool(s.twilio_account_sid and s.twilio_auth_token and s.twilio_phone_number),
         "deepgram": bool(s.deepgram_api_key),
-        "gemini": bool(s.google_api_key),
+        "llm": bool(s.google_api_key) if s.llm_provider == "gemini" else bool(s.groq_api_key),
         "smallest": bool(s.smallest_api_key),
     }
     ok = [k for k, v in checks.items() if v]

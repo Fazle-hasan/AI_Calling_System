@@ -23,6 +23,7 @@ deepgram-sdk>=3.0               # Pipecat's built-in Deepgram STT service depend
 # LLM + qualifier + post-call STT (Gemini 2.5 supports audio input natively)
 # Note: google-generativeai is deprecated; using the modern google-genai SDK.
 google-genai>=1.0.0
+groq>=0.9.0
 
 # HTTP + utilities
 httpx>=0.27,<0.29

@@ -21,7 +21,7 @@ from pipecat.frames.frames import (
     TTSStartedFrame,
     TTSStoppedFrame,
 )
-from pipecat.services.tts_service import TTSService
+from pipecat.services.tts_service import TTSService, TTSSettings
 
 from .tts_cache import TTSCacheKey, get_tts_cache
 
@@ -56,11 +56,10 @@ class SmallestTTSService(TTSService):
         sample_rate: int = 24000,
         **kwargs,
     ) -> None:
+        settings = TTSSettings(voice=voice_id, model=model, language="en")
         super().__init__(
             sample_rate=sample_rate, 
-            model=model, 
-            voice=voice_id, 
-            language="en", 
+            settings=settings,
             **kwargs
         )
         self._api_key = api_key

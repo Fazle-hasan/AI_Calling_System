@@ -63,34 +63,52 @@ def trigger_call(payload: TriggerCallIn):
         raise HTTPException(404, "candidate not found")
     if candidate.get("status") == "do_not_call":
         raise HTTPException(409, "candidate marked do_not_call")
+    # Prevent placing a second call while one is already live.
+    # The 'calling' status is set by trigger_call() and reset to 'called' by
+    # the Twilio status webhook on completion.  If the webhook hasn't fired yet
+    # the candidate is genuinely mid-call; reject gracefully.
+    if candidate.get("status") == "calling":
+        raise HTTPException(
+            409,
+            "a call is already in progress for this candidate; wait for it to complete",
+        )
 
     voice = payload.voice_provider or s.default_voice_provider
 
-    call_row = db.create_call(
-        {
-            "candidate_id": candidate["id"],
-            "direction": "outbound",
-            "to_number": candidate["phone"],
-            "voice_provider": voice,
-            "status": "initiated",
-        }
-    )
-    call_id = call_row["id"]
-
     try:
+        # Create the call row and place the Twilio call inside the same
+        # try/except so any failure (DB constraint or Twilio API error)
+        # rolls back cleanly without leaving an orphan 'initiated' row.
+        call_row = db.create_call(
+            {
+                "candidate_id": candidate["id"],
+                "direction": "outbound",
+                "to_number": candidate["phone"],
+                "voice_provider": voice,
+                "status": "initiated",
+            }
+        )
+        call_id: str = call_row["id"]
+
         from ..telephony import twilio_client
         resp = twilio_client.place_call(
             to_number=candidate["phone"],
             voice_provider=voice,
             metadata={"call_id": call_id, "candidate_id": candidate["id"]},
         )
+    except HTTPException:
+        raise  # re-raise our own validation errors unchanged
     except Exception as exc:
         logger.exception("twilio place_call failed")
-        db.update_call(call_id, {"status": "failed", "error": str(exc)})
+        # Best-effort: mark the call row as failed if it was already created.
+        try:
+            db.update_call(call_id, {"status": "failed", "error": str(exc)})
+        except Exception:
+            pass
         raise HTTPException(502, f"telephony provider error: {exc}")
 
     twilio_call_sid = resp.get("id")
-    # We store the Twilio CallSid in the vapi_call_id column (migration residue — see Decision 15)
+    # Store the Twilio CallSid in the vapi_call_id column (DB column name is legacy)
     db.update_call(call_id, {"vapi_call_id": twilio_call_sid, "status": "ringing"})
 
     db.update_candidate(
@@ -110,7 +128,7 @@ def trigger_call(payload: TriggerCallIn):
         voice=voice,
         twilio_call_sid=twilio_call_sid,
     )
-    return {"call_id": call_id, "vapi_call_id": twilio_call_sid}
+    return {"call_id": call_id, "provider_call_id": twilio_call_sid}
 
 
 # ── API: quick call (name + phone, no prior candidate row) ───────

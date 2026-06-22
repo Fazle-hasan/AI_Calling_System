@@ -70,6 +70,7 @@ async def run_voice_pipeline(
         from pipecat.serializers.twilio import TwilioFrameSerializer
         from pipecat.services.deepgram.stt import DeepgramSTTService
         from pipecat.services.google.llm import GoogleLLMService
+        from pipecat.services.groq.llm import GroqLLMService
         from pipecat.transports.websocket.fastapi import (
             FastAPIWebsocketParams,
             FastAPIWebsocketTransport,
@@ -89,11 +90,12 @@ async def run_voice_pipeline(
     context = LLMContext(
         messages=[
             {
-                "role": "user",
-                "content": (
-                    "Start the phone call now. Say this opening naturally, "
-                    f"then wait for the candidate: {first_msg}"
-                ),
+                "role": "system",
+                "content": system_prompt,
+            },
+            {
+                "role": "assistant",
+                "content": first_msg,
             }
         ]
     )
@@ -128,6 +130,9 @@ async def run_voice_pipeline(
 
         async def process_frame(self, frame: Frame, direction: FrameDirection) -> None:
             await super().process_frame(frame, direction)
+            
+            end_call = False
+            
             if isinstance(frame, LLMFullResponseStartFrame):
                 self._buffer = ""
                 self._collecting = True
@@ -137,15 +142,26 @@ async def run_voice_pipeline(
                 self._collecting = False
                 if self._buffer.strip():
                     logger.debug(f"[pipecat] agent said: {self._buffer[:80]}…")
-                    context.add_message({"role": "model", "content": self._buffer})
+                    context.add_message({"role": "assistant", "content": self._buffer})
                     try:
                         await asyncio.to_thread(
                             db.append_transcript, call_id, "agent", self._buffer,
                         )
                     except Exception:
                         logger.exception("[pipecat] failed to save agent transcript")
-                self._buffer = ""
+                    
+                    if "goodbye" in self._buffer.lower():
+                        end_call = True
+
+            # Always push the current frame downstream FIRST
             await self.push_frame(frame, direction)
+            
+            # If we decided to end the call on this turn, queue EndFrame() AFTER 
+            # the LLMFullResponseEndFrame has gone through.
+            if end_call:
+                from pipecat.frames.frames import EndFrame
+                logger.info("[pipecat] 'goodbye' detected in agent response, ending call.")
+                await self.push_frame(EndFrame(), direction)
 
     # ── Services ────────────────────────────────────────────────────
 
@@ -178,15 +194,23 @@ async def run_voice_pipeline(
         ),
     )
 
-    llm = GoogleLLMService(
-        api_key=s.google_api_key,
-        settings=GoogleLLMService.Settings(
-            model=s.gemini_model,
-            system_instruction=system_prompt,
-            temperature=0.7,
-            max_tokens=1024,
-        ),
-    )
+    if s.llm_provider == "groq":
+        # Note: Groq doesn't natively accept a system_instruction kwarg in settings, 
+        # but Pipecat handles system prompts via the LLMContext.
+        llm = GroqLLMService(
+            api_key=s.groq_api_key,
+            model=s.groq_model,
+        )
+    else:
+        llm = GoogleLLMService(
+            api_key=s.google_api_key,
+            settings=GoogleLLMService.Settings(
+                model=s.gemini_model,
+                system_instruction=system_prompt,
+                temperature=0.7,
+                max_tokens=1024,
+            ),
+        )
 
     tts = SmallestTTSService(
         api_key=s.smallest_api_key,
@@ -211,16 +235,33 @@ async def run_voice_pipeline(
     task = PipelineTask(
         pipeline,
         params=PipelineParams(
+            # Twilio Media Streams send 8-kHz μ-law audio; tell the pipeline so
+            # TwilioFrameSerializer.setup() uses 8000 as _sample_rate instead of
+            # the 16000 default.  Smallest.ai TTS produces 24-kHz PCM which the
+            # serializer resamples back to 8 kHz μ-law for Twilio.
+            audio_in_sample_rate=8000,
+            audio_out_sample_rate=24000,
             enable_metrics=True,
             send_initial_empty_metrics=False,
         ),
     )
     runner = PipelineRunner()
 
+    # Pipecat 1.3.0 passes the websocket/client object as the second arg,
+    # not the transport itself.  Use a neutral name to avoid confusion.
     @transport.event_handler("on_client_connected")
     async def on_client_connected(transport, client):
         logger.info(f"[pipecat] Twilio client connected for {call_id}")
-        await task.queue_frames([LLMContextFrame(context=context)])
+        try:
+            await asyncio.to_thread(db.append_transcript, call_id, "agent", first_msg)
+        except Exception:
+            logger.exception("[pipecat] failed to save first message transcript")
+            
+        from pipecat.frames.frames import TTSSpeakFrame
+        await task.queue_frames([
+            TTSSpeakFrame(text=first_msg),
+            LLMContextFrame(context=context)
+        ])
 
     @transport.event_handler("on_client_disconnected")
     async def on_client_disconnected(transport, client):
