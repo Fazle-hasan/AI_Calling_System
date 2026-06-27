@@ -49,8 +49,8 @@ class CandidatePatch(BaseModel):
     notes: str | None = None
     tags: list[str] | None = None
     status: str | None = Field(
-        default=None,
-        pattern="^(new|queued|calling|called|do_not_call|invalid)$",
+        None,
+        pattern="^(new|queued|calling|called|do_not_call|invalid|error|no_answer)$",
     )
 
 
@@ -143,10 +143,28 @@ async def upload_csv(file: UploadFile = File(...)):
     if not rows:
         raise HTTPException(422, "no valid rows found")
 
-    inserted = db.upsert_candidates(rows)
-    logger.info(f"[csv upload] inserted/updated {len(inserted)} rows, rejected {len(invalid)}")
+    # Calculate duplicates vs new BEFORE upsert
+    uploaded_phones = list({r["phone"] for r in rows})
+    existing_phones = {r["phone"] for r in db.get_candidates_by_phones(uploaded_phones)}
+    
+    inserted_rows = db.upsert_candidates(rows)
+    
+    new_count = 0
+    duplicate_count = 0
+    upserted_ids = []
+    
+    for row in inserted_rows:
+        if row["phone"] in existing_phones:
+            duplicate_count += 1
+        else:
+            new_count += 1
+        upserted_ids.append(row["id"])
+    
+    logger.info(f"[csv upload] new: {new_count}, duplicates: {duplicate_count}, rejected: {len(invalid)}")
     return {
-        "inserted": len(inserted),
+        "inserted": new_count,
+        "duplicates": duplicate_count,
         "rejected": len(invalid),
         "invalid_rows": invalid[:50],
+        "upserted_ids": upserted_ids,
     }

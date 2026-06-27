@@ -106,16 +106,18 @@ async def twilio_status(
 
     db.update_call(call_id, patch)
 
-    # Reset candidate status from 'calling' → 'called' when the call ends.
-    # Without this, the candidate is stuck in 'calling' forever and cannot be
-    # called again (trigger_call blocks on certain statuses, and the stale
-    # cached status causes the next quick_call to fail).
     if candidate_id and db_status in terminal_statuses:
         try:
-            db.update_candidate(candidate_id, {"status": "called"})
+            if db_status == "completed":
+                new_cand_status = "called"
+            elif db_status in ("no_answer", "busy"):
+                new_cand_status = "no_answer"
+            else:
+                new_cand_status = "error"
+            db.update_candidate(candidate_id, {"status": new_cand_status})
         except Exception:
             logger.exception(
-                f"[twilio-webhook] failed to reset candidate {candidate_id} status to 'called'"
+                f"[twilio-webhook] failed to reset candidate {candidate_id} status to '{new_cand_status}'"
             )
 
     log_call_event(
@@ -150,6 +152,8 @@ async def twilio_recording(request: Request, call_id: str | None = None):
 
     patch: dict[str, Any] = {}
     if recording_url:
+        if not recording_url.endswith(".mp3"):
+            recording_url += ".mp3"
         patch["recording_url"] = recording_url
     if recording_duration and not row.get("duration_seconds"):
         try:

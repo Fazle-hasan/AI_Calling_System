@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const baseURL =
+export const baseURL =
   process.env.NEXT_PUBLIC_API_URL ||
   (typeof window !== "undefined" ? `${window.location.protocol}//${window.location.hostname}:8000` : "http://localhost:8000");
 
@@ -14,7 +14,7 @@ export type Candidate = {
   experience_years?: number | null;
   current_role?: string | null;
   notes?: string | null;
-  status: "new" | "queued" | "calling" | "called" | "do_not_call" | "invalid";
+  status: "new" | "queued" | "calling" | "called" | "do_not_call" | "invalid" | "error" | "no_answer";
   call_attempts: number;
   last_called_at?: string | null;
   created_at: string;
@@ -102,26 +102,28 @@ export const endpoints = {
     },
   },
   calls: {
-    list: (params?: { candidate_id?: string; status?: string; limit?: number }) =>
+    list: (params?: { candidate_id?: string; status?: string; limit?: number; offset?: number }) =>
       api.get<{ items: Call[] }>("/calls", { params }).then((r) => r.data.items),
     get: (id: string) =>
       api
         .get<{ call: Call; transcript: TranscriptRow[]; lead: Lead | null }>(`/calls/${id}`)
         .then((r) => r.data),
-    trigger: (candidate_id: string, voice_provider: "smallest" | "deepgram") =>
+    trigger: (candidate_id: string, voice_provider?: "smallest" | "deepgram") =>
       api
-        .post<{ call_id: string }>("/calls/trigger", { candidate_id, voice_provider })
+        .post<{ id: string }>("/calls/trigger", { candidate_id, voice_provider })
         .then((r) => r.data),
+    batchTrigger: (candidate_ids: string[], voice_provider?: "smallest" | "deepgram") =>
+      api
+        .post<{ results: any[] }>("/calls/batch", { candidate_ids, voice_provider })
+        .then((r) => r.data),
+    queue: (candidate_ids: string[]) =>
+      api.post<{ queued_count: number }>("/calls/queue", { candidate_ids }).then((r) => r.data),
     quick: (name: string, phone: string, voice_provider?: "smallest" | "deepgram") =>
       api
         .post<{ call_id: string; candidate_id: string; provider_call_id?: string }>(
           "/calls/quick",
           { name, phone, voice_provider }
         )
-        .then((r) => r.data),
-    batch: (candidate_ids: string[], voice_provider: "smallest" | "deepgram") =>
-      api
-        .post<{ results: any[] }>("/calls/batch", { candidate_ids, voice_provider })
         .then((r) => r.data),
     requalify: (id: string) => api.post<Lead>(`/calls/${id}/requalify`).then((r) => r.data),
   },

@@ -6,7 +6,7 @@ import { endpoints } from "@/lib/api";
 import { FileUp, CheckCircle2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
-type Result = { inserted: number; rejected: number; invalid_rows: any[] } | null;
+type Result = { inserted: number; duplicates: number; rejected: number; invalid_rows: any[]; upserted_ids: string[] } | null;
 
 export default function UploadPage() {
   const [result, setResult] = useState<Result>(null);
@@ -26,6 +26,16 @@ export default function UploadPage() {
       setBusy(false);
     }
   }, []);
+
+  const handleQueueAll = async () => {
+    if (!result?.upserted_ids?.length) return;
+    try {
+      const res = await endpoints.calls.queue(result.upserted_ids);
+      toast.success(`Queued ${res.queued_count} candidates for calling!`);
+    } catch (e: any) {
+      toast.error(e?.response?.data?.detail || "Failed to queue calls");
+    }
+  };
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -72,8 +82,14 @@ export default function UploadPage() {
         <div className="card">
           <div className="flex items-center gap-2 text-emerald-300">
             <CheckCircle2 size={18} />
-            <div className="font-medium">Imported {result.inserted} candidates</div>
+            <div className="font-medium">Imported {result.inserted} new candidates</div>
           </div>
+          {result.duplicates > 0 && (
+            <div className="mt-2 flex items-center gap-2 text-indigo-300">
+              <CheckCircle2 size={18} />
+              <div className="font-medium">Updated {result.duplicates} duplicate candidates</div>
+            </div>
+          )}
           {result.rejected > 0 && (
             <div className="mt-3 flex items-start gap-2 text-amber-200">
               <AlertTriangle size={16} className="mt-0.5" />
@@ -88,8 +104,11 @@ export default function UploadPage() {
               </div>
             </div>
           )}
-          <div className="mt-4">
-            <a href="/candidates" className="btn-primary">
+          <div className="mt-5 flex items-center gap-3">
+            <button onClick={handleQueueAll} className="btn-primary" disabled={!result.upserted_ids?.length}>
+              Queue All Calls (One by One)
+            </button>
+            <a href="/candidates" className="btn-ghost">
               Review candidates →
             </a>
           </div>

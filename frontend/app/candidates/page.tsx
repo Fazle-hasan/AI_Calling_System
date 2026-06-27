@@ -101,6 +101,9 @@ export default function CandidatesPage() {
           <option value="calling">Calling</option>
           <option value="called">Called</option>
           <option value="do_not_call">Do not call</option>
+          <option value="invalid">Invalid</option>
+          <option value="error">Error</option>
+          <option value="no_answer">Unanswered</option>
         </select>
       </div>
 

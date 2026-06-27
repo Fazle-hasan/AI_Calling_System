@@ -1,12 +1,12 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { endpoints } from "@/lib/api";
+import { endpoints, baseURL } from "@/lib/api";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { Badge } from "@/components/Badge";
 import { formatDate, formatDuration, interestColor, statusColor } from "@/lib/utils";
-import { ArrowLeft, Bot, User, Sparkles, RefreshCw } from "lucide-react";
+import { ArrowLeft, Bot, User, Sparkles, RefreshCw, Download } from "lucide-react";
 import { toast } from "sonner";
 
 export default function CallDetail() {
@@ -31,6 +31,20 @@ export default function CallDetail() {
 
   if (isLoading || !data) return <div className="text-white/60">Loading…</div>;
   const { call, transcript, lead } = data;
+
+  const handleDownloadTranscript = () => {
+    if (!transcript || transcript.length === 0) return;
+    const text = transcript
+      .map((t: any) => `[${formatDate(t.timestamp)}] ${t.role.toUpperCase()}:\n${t.content}\n`)
+      .join("\n");
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `transcript-${call.id}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
     <div className="space-y-6">
@@ -121,7 +135,17 @@ export default function CallDetail() {
       )}
 
       <section>
-        <h2 className="mb-3 text-lg font-semibold">Transcript</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Transcript</h2>
+          <button
+            onClick={handleDownloadTranscript}
+            disabled={transcript.length === 0}
+            className="btn-ghost flex items-center gap-2 disabled:opacity-50"
+            title="Download Transcript"
+          >
+            <Download size={14} /> Download
+          </button>
+        </div>
         <div className="card space-y-3">
           {transcript.length === 0 && (
             <div className="text-sm text-white/50">No transcript yet.</div>
@@ -160,8 +184,19 @@ export default function CallDetail() {
 
       {call.recording_url && (
         <section className="card">
-          <div className="label mb-2">Recording</div>
-          <audio controls src={call.recording_url} className="w-full" />
+          <div className="mb-2 flex items-center justify-between">
+            <div className="label">Recording</div>
+            <a
+              href={`${baseURL}/calls/${call.id}/recording?download=1`}
+              download={`recording-${call.id}.mp3`}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-ghost flex items-center gap-2 text-xs"
+            >
+              <Download size={12} /> Download Audio
+            </a>
+          </div>
+          <audio controls src={`${baseURL}/calls/${call.id}/recording`} className="w-full" />
         </section>
       )}
     </div>

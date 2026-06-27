@@ -181,3 +181,72 @@ def batch_trigger(payload: BatchTriggerIn, background: BackgroundTasks):
         except HTTPException as e:
             results.append({"candidate_id": cid, "error": e.detail})
     return {"results": results}
+
+
+import httpx
+from fastapi.responses import StreamingResponse
+
+@router.get("/calls/{call_id}/recording")
+async def get_recording(call_id: str, download: int = 0):
+    """Proxy the Twilio recording URL to bypass Twilio's HTTP auth requirement."""
+    c = db.get_call(call_id)
+    if not c or not c.get("recording_url"):
+        raise HTTPException(404, "recording not found")
+        
+    s = get_settings()
+    url = c["recording_url"]
+    
+    async def stream_audio():
+        async with httpx.AsyncClient() as client:
+            # Twilio media URLs require HTTP Basic Auth with Account SID and Auth Token
+            auth = (s.twilio_account_sid, s.twilio_auth_token)
+            async with client.stream("GET", url, auth=auth) as response:
+                if response.status_code != 200:
+                    logger.error(f"[recording-proxy] Twilio returned {response.status_code} for {url}")
+                    return
+                async for chunk in response.aiter_bytes():
+                    yield chunk
+
+    headers = {}
+    if download == 1:
+        headers["Content-Disposition"] = f'attachment; filename="recording-{call_id}.mp3"'
+
+    return StreamingResponse(
+        stream_audio(), 
+        media_type="audio/mpeg",
+        headers=headers
+    )
+
+class BatchQueueIn(BaseModel):
+    candidate_ids: list[str] = Field(min_length=1)
+
+@router.post("/calls/queue", dependencies=[Depends(require_api_key)])
+def queue_calls(payload: BatchQueueIn):
+    """Mark a batch of candidates as queued to be processed by the background worker."""
+    if not payload.candidate_ids:
+        return {"queued_count": 0}
+        
+    # We can use a direct Supabase update to set status='queued' 
+    # where id in candidate_ids and status != 'calling' and status != 'do_not_call'
+    # Actually, Supabase Python client might not support multiple `in_` easily with `neq` without complex syntax.
+    # Let's chunk the ids and do bulk updates.
+    queued = 0
+    chunk_size = 200
+    for i in range(0, len(payload.candidate_ids), chunk_size):
+        chunk = payload.candidate_ids[i:i + chunk_size]
+        res = (
+            db.supabase()
+            .table("candidates")
+            .update({"status": "queued"})
+            .in_("id", chunk)
+            .neq("status", "calling")
+            .neq("status", "do_not_call")
+            .execute()
+        )
+        queued += len(res.data or [])
+        
+    # Invalidate cache for these candidates
+    for cid in payload.candidate_ids:
+        db.candidate_cache.invalidate(cid)
+        
+    return {"queued_count": queued}

@@ -29,12 +29,55 @@ from .logging_config import setup_logging
 
 setup_logging()
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from . import db
+from .api.calls import trigger_call, TriggerCallIn
+from fastapi import HTTPException
+
+scheduler = AsyncIOScheduler()
+
+def process_call_queue():
+    try:
+        active_calls = db.get_active_calls_count()
+        if active_calls > 0:
+            return
+            
+        candidates = db.list_candidates(status="queued", limit=1)
+        if not candidates:
+            return
+            
+        cid = candidates[0]["id"]
+        logger.info(f"[queue-worker] triggering call for queued candidate {cid}")
+        try:
+            trigger_call(TriggerCallIn(candidate_id=cid))
+        except HTTPException as e:
+            logger.error(f"[queue-worker] HTTP exception triggering call for {cid}: {e.detail}")
+            db.update_candidate(cid, {"status": "error"})
+    except Exception as e:
+        logger.exception("[queue-worker] Unexpected error")
+
+def cleanup_zombies():
+    try:
+        count = db.clean_zombie_candidates()
+        if count > 0:
+            logger.info(f"Cleaned up {count} zombie candidates stuck in 'calling' state.")
+    except Exception:
+        pass
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     s = get_settings()
     logger.info(f"Starting AI calling agent - public URL: {s.public_backend_url}")
     validate_keys()
+    
+    scheduler.add_job(process_call_queue, 'interval', seconds=10)
+    scheduler.add_job(cleanup_zombies, 'interval', minutes=1)
+    scheduler.start()
+    logger.info("Started background call queue scheduler")
+    
     yield
+    
+    scheduler.shutdown()
     logger.info("Shutting down")
 
 

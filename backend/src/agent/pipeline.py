@@ -185,8 +185,8 @@ async def run_voice_pipeline(
     stt = DeepgramSTTService(
         api_key=s.deepgram_api_key,
         settings=DeepgramSTTService.Settings(
-            model="nova-3",
-            language="en",
+            model="nova-2",
+            language="hi",
             punctuate=True,
             interim_results=False,
             smart_format=True,

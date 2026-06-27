@@ -93,6 +93,30 @@ def get_candidate_by_phone(phone: str) -> dict[str, Any] | None:
         if cid := row.get("id"):
             candidate_cache.set(cid, row)
     return row
+def get_candidates_by_phones(phones: list[str]) -> list[dict[str, Any]]:
+    if not phones:
+        return []
+    # Chunking to avoid URL too long error if thousands of phones are uploaded
+    all_rows = []
+    chunk_size = 200
+    for i in range(0, len(phones), chunk_size):
+        chunk = phones[i:i + chunk_size]
+        res = supabase().table("candidates").select("*").in_("phone", chunk).execute()
+        all_rows.extend(res.data or [])
+    return all_rows
+
+def get_active_calls_count() -> int:
+    from datetime import datetime, timedelta
+    cutoff = datetime.utcnow() - timedelta(minutes=15)
+    res = (
+        supabase()
+        .table("calls")
+        .select("id")
+        .in_("status", ["initiated", "ringing", "in_progress"])
+        .gte("created_at", cutoff.isoformat())
+        .execute()
+    )
+    return len(res.data or [])
 
 
 def list_candidates(
@@ -124,6 +148,41 @@ def update_candidate(candidate_id: str, patch: dict[str, Any]) -> dict[str, Any]
         candidate_phone_cache.invalidate(phone)
     return row
 
+def clean_zombie_candidates() -> int:
+    """Find candidates stuck in 'calling' for >2 minutes and reset them."""
+    from datetime import datetime, timedelta
+    # Twilio's default ringing timeout is 60s, so any call stuck in 'calling' 
+    # for more than 2 minutes is definitively a dropped webhook/zombie.
+    cutoff = datetime.utcnow() - timedelta(minutes=2)
+    # Supabase REST API doesn't support complex updates easily via Python client.
+    # We will just fetch stuck ones and update them individually.
+    res = (
+        supabase()
+        .table("candidates")
+        .select("id")
+        .eq("status", "calling")
+        .lte("last_called_at", cutoff.isoformat())
+        .execute()
+    )
+    stuck = res.data or []
+    count = 0
+    for c in stuck:
+        update_candidate(c["id"], {"status": "error"}) # Mark as error since call died
+        count += 1
+        
+    # Also clean up zombie calls stuck in initiated/ringing for >2 minutes
+    res_calls = (
+        supabase()
+        .table("calls")
+        .select("id")
+        .in_("status", ["initiated", "ringing"])
+        .lte("created_at", cutoff.isoformat())
+        .execute()
+    )
+    for c in (res_calls.data or []):
+        update_call(c["id"], {"status": "failed"})
+        
+    return count
 
 # ── Call helpers ─────────────────────────────────────────────────
 def create_call(row: dict[str, Any]) -> dict[str, Any]:
